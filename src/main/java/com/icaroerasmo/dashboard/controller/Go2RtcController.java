@@ -15,9 +15,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.util.UriUtils;
 
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -42,17 +40,20 @@ public class Go2RtcController {
     @GetMapping("/streams")
     public ResponseEntity<?> getStreams() {
         try {
+            List<Map<String, String>> sourceStreams = envService.getGo2rtcSourceStreams();
+            if (!sourceStreams.isEmpty()) {
+                return ResponseEntity.ok(sourceStreams);
+            }
+            List<Map<String, String>> result = new ArrayList<>();
             Map<String, Map<String, Object>> streams = restClient.get()
                     .uri(properties.getGo2rtc().getBaseUrl() + "/api/streams")
                     .retrieve()
                     .body(Map.class);
-            List<Map<String, String>> result = new ArrayList<>();
             if (streams != null) {
-                for (Map.Entry<String, Map<String, Object>> entry : streams.entrySet()) {
-                    String name = entry.getKey();
+                for (String name : streams.keySet()) {
                     Map<String, String> item = new LinkedHashMap<>();
                     item.put("name", name);
-                    item.put("url", sourceUrl(entry.getValue()));
+                    item.put("url", "");
                     result.add(item);
                 }
             }
@@ -71,39 +72,22 @@ public class Go2RtcController {
             return ResponseEntity.badRequest().build();
         }
         try {
-            restClient.put()
-                    .uri(properties.getGo2rtc().getBaseUrl() + "/api/streams?name="
-                            + encodeQuery(name) + "&src=" + encodeQuery(url))
-                    .retrieve()
-                    .onStatus(status -> status.is4xxClientError(), (req, res) -> {
-                    })
-                    .toBodilessEntity();
-            if (streamExists(name)) {
-                return ResponseEntity.ok().build();
-            }
-            return ResponseEntity.status(502).build();
+            envService.saveGo2rtcSourceStream(name, url);
+            return ResponseEntity.ok().build();
         } catch (Exception e) {
             log.warn("Failed to save go2rtc stream '{}': {}", name, e.getMessage());
-            return ResponseEntity.status(502).build();
+            return ResponseEntity.status(502).body(Map.of("error", String.valueOf(e.getMessage())));
         }
     }
 
     @DeleteMapping("/streams/{name}")
     public ResponseEntity<?> removeStream(@PathVariable String name) {
         try {
-            restClient.delete()
-                    .uri(properties.getGo2rtc().getBaseUrl() + "/api/streams?src=" + encodeQuery(name))
-                    .retrieve()
-                    .onStatus(status -> status.is4xxClientError(), (req, res) -> {
-                    })
-                    .toBodilessEntity();
-            if (!streamExists(name)) {
-                return ResponseEntity.ok().build();
-            }
-            return ResponseEntity.status(502).build();
+            envService.removeGo2rtcSourceStream(name);
+            return ResponseEntity.ok().build();
         } catch (Exception e) {
             log.warn("Failed to remove go2rtc stream '{}': {}", name, e.getMessage());
-            return ResponseEntity.status(502).build();
+            return ResponseEntity.status(502).body(Map.of("error", String.valueOf(e.getMessage())));
         }
     }
 
@@ -116,32 +100,5 @@ public class Go2RtcController {
             log.warn("Failed to restart go2rtc: {}", e.getMessage());
             return ResponseEntity.status(502).body(Map.of("error", e.getMessage()));
         }
-    }
-
-    private boolean streamExists(String name) {
-        try {
-            Map<String, Map<String, Object>> streams = restClient.get()
-                    .uri(properties.getGo2rtc().getBaseUrl() + "/api/streams")
-                    .retrieve()
-                    .body(Map.class);
-            return streams != null && streams.containsKey(name);
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
-    private String sourceUrl(Map<String, Object> stream) {
-        Object producers = stream.get("producers");
-        if (producers instanceof List<?> list && !list.isEmpty() && list.get(0) instanceof Map<?, ?> first) {
-            Object url = first.get("url");
-            if (url != null) {
-                return String.valueOf(url);
-            }
-        }
-        return "";
-    }
-
-    private String encodeQuery(String value) {
-        return UriUtils.encodeQueryParam(value, StandardCharsets.UTF_8);
     }
 }

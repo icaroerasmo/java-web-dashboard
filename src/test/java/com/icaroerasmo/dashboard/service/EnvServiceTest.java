@@ -50,15 +50,121 @@ class EnvServiceTest {
 
         EnvVar chatId = envVars.get(2);
         assertEquals("TELEGRAM_CHAT_ID", chatId.getKey());
-        assertEquals("12345", chatId.getValue());
+        assertEquals("${TELEGRAM_CHAT_ID}", chatId.getValue());
         assertEquals("TELEGRAM_CHAT_ID", chatId.getRef());
         assertNull(chatId.getDefaultValue());
 
         EnvVar host = envVars.get(3);
         assertEquals("RABBITMQ_HOST", host.getKey());
-        assertEquals("rabbitmq", host.getValue());
+        assertEquals("${RABBITMQ_HOST:-rabbitmq}", host.getValue());
         assertEquals("RABBITMQ_HOST", host.getRef());
         assertEquals("rabbitmq", host.getDefaultValue());
+    }
+
+    @Test
+    void getGo2rtcSourceStreams_returnsLiteralReferences() throws Exception {
+        writeGo2rtcCompose();
+
+        List<java.util.Map<String, String>> streams = envService.getGo2rtcSourceStreams();
+
+        assertEquals(2, streams.size());
+        assertEquals("garagem1", streams.get(0).get("name"));
+        assertEquals("ffmpeg:${GARAGEM1_CAMERA_URL}#input=rtsp/udp#async#video=copy#audio=pcma#timeout=30",
+                streams.get(0).get("url"));
+        assertEquals("area_de_servico", streams.get(1).get("name"));
+        assertEquals("ffmpeg:${AREA_DE_SERVICO_CAMERA_URL}#input=rtsp/udp#async#video=copy#audio=pcma#timeout=30",
+                streams.get(1).get("url"));
+        assertFalse(streams.get(0).get("url").contains("192.168.1.16"));
+        assertFalse(streams.get(1).get("url").contains("192.168.1.10"));
+    }
+
+    @Test
+    void saveGo2rtcSourceStream_replacesEntryPreservingOthers() throws Exception {
+        writeGo2rtcCompose();
+        configureFakeComposeBinary();
+
+        envService.saveGo2rtcSourceStream("garagem1", "ffmpeg:${GARAGEM1_CAMERA_URL}#video=h264");
+
+        String content = Files.readString(composeFile);
+        assertTrue(content.contains("garagem1: [\\x27ffmpeg:${GARAGEM1_CAMERA_URL}#video=h264\\x27]"));
+        assertTrue(content.contains(
+                "area_de_servico: [\\x27ffmpeg:${AREA_DE_SERVICO_CAMERA_URL}#input=rtsp/udp#async#video=copy#audio=pcma#timeout=30\\x27]"));
+        assertTrue(content.contains("api:"));
+        assertTrue(content.contains("rtsp:"));
+        assertFalse(content.contains("admin:secret"));
+
+        String args = Files.readString(tempDir.resolve("args.txt"));
+        assertTrue(args.contains("--force-recreate"));
+        assertTrue(args.contains("go2rtc"));
+    }
+
+    @Test
+    void saveGo2rtcSourceStream_insertsNewEntry() throws Exception {
+        writeGo2rtcCompose();
+        configureFakeComposeBinary();
+
+        envService.saveGo2rtcSourceStream("panel", "ffmpeg:${PANEL_URL}");
+
+        List<java.util.Map<String, String>> streams = envService.getGo2rtcSourceStreams();
+        assertEquals(3, streams.size());
+        assertEquals("panel", streams.get(2).get("name"));
+        assertEquals("ffmpeg:${PANEL_URL}", streams.get(2).get("url"));
+        String content = Files.readString(composeFile);
+        assertTrue(content.contains(", panel: [\\x27ffmpeg:${PANEL_URL}\\x27]"));
+        assertTrue(content.contains(
+                "garagem1: [\\x27ffmpeg:${GARAGEM1_CAMERA_URL}#input=rtsp/udp#async#video=copy#audio=pcma#timeout=30\\x27]"));
+    }
+
+    @Test
+    void removeGo2rtcSourceStream_removesOnlyRequestedEntry() throws Exception {
+        writeGo2rtcCompose();
+        configureFakeComposeBinary();
+
+        envService.removeGo2rtcSourceStream("garagem1");
+
+        List<java.util.Map<String, String>> streams = envService.getGo2rtcSourceStreams();
+        assertEquals(1, streams.size());
+        assertEquals("area_de_servico", streams.get(0).get("name"));
+        String content = Files.readString(composeFile);
+        assertFalse(content.contains("GARAGEM1_CAMERA_URL"));
+        assertTrue(content.contains(
+                "area_de_servico: [\\x27ffmpeg:${AREA_DE_SERVICO_CAMERA_URL}#input=rtsp/udp#async#video=copy#audio=pcma#timeout=30\\x27]"));
+        assertTrue(content.contains("api:"));
+        assertTrue(content.contains("rtsp:"));
+
+        String args = Files.readString(tempDir.resolve("args.txt"));
+        assertTrue(args.contains("--force-recreate"));
+        assertTrue(args.contains("go2rtc"));
+    }
+
+    private void writeGo2rtcCompose() throws Exception {
+        Files.writeString(composeFile, """
+                version: "3.9"
+
+                services:
+                  go2rtc:
+                    image: ghcr.io/alexxit/go2rtc:latest
+                    container_name: go2rtc
+                    restart: unless-stopped
+                    command:
+                      - go2rtc
+                      - -c
+                      - "{api: {listen: ':1984'}, streams: {garagem1: [\\x27ffmpeg:${GARAGEM1_CAMERA_URL}#input=rtsp/udp#async#video=copy#audio=pcma#timeout=30\\x27], area_de_servico: [\\x27ffmpeg:${AREA_DE_SERVICO_CAMERA_URL}#input=rtsp/udp#async#video=copy#audio=pcma#timeout=30\\x27]}, rtsp: {listen: ':8554'}}"
+                """);
+        Files.writeString(envFile, """
+                GARAGEM1_CAMERA_URL=rtsp://admin:secret@192.168.1.16:554/onvif1
+                AREA_DE_SERVICO_CAMERA_URL=rtsp://192.168.1.10:554/stream1
+                """);
+    }
+
+    private void configureFakeComposeBinary() throws Exception {
+        Path fakeBin = tempDir.resolve("fakebin");
+        Files.createDirectories(fakeBin);
+        Path argsFile = tempDir.resolve("args.txt");
+        Path fakeScript = fakeBin.resolve("docker-compose");
+        Files.writeString(fakeScript, "#!/bin/bash\necho \"$@\" >> " + argsFile + "\nexit 0\n");
+        fakeScript.toFile().setExecutable(true);
+        properties.setPodmanComposeBinary(fakeScript.toString());
     }
 
     @Test

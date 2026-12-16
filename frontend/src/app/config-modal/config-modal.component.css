@@ -583,16 +583,6 @@
   border-color: rgba(100, 180, 255, 0.5);
 }
 
-.go2rtc-url {
-  position: relative;
-  width: 100%;
-}
-
-.go2rtc-url .field-input {
-  width: 100%;
-  padding-right: 36px;
-}
-
 .section-block {
   margin-top: 10px;
   padding: 10px 12px;
@@ -953,7 +943,6 @@
   .field-input,
   .field-select,
   .secret-field-wrapper,
-  .go2rtc-url,
   .mq-select {
     max-width: 100%;
     width: 100%;
