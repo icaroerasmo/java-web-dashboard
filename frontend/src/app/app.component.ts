@@ -681,43 +681,59 @@ export class AppComponent implements AfterViewInit, OnDestroy {
 
     const playBtn = document.createElement('button');
     playBtn.className = 'expanded-btn';
+    playBtn.type = 'button';
     playBtn.innerHTML = this.playPauseIcon(true);
     playBtn.title = 'Pausar';
-    playBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const player = this.playerFor(streamName);
-      if (!player || !player.video) {
+    const playAction = () => {
+      const target = this.playerFor(streamName);
+      if (!target || !target.video) {
         return;
       }
-      const willPause = !player.video.paused;
+      const willPause = !target.video.paused;
       if (willPause) {
-        player.video.pause();
+        target.video.pause();
       } else if (this.isStopped(streamName)) {
-        this.togglePlay(streamName, e);
+        target.restart();
+        this.stoppedStreams.delete(streamName);
+        this.offlineStrikes.delete(streamName);
+        this.frameStates.delete(streamName);
       } else {
-        player.play();
+        target.play();
       }
       playBtn.innerHTML = this.playPauseIcon(!willPause);
       playBtn.title = willPause ? 'Reproduzir' : 'Pausar';
-    });
+    };
+    this.bindControlAction(playBtn, playAction);
     controls.appendChild(playBtn);
 
     const stopBtn = document.createElement('button');
     stopBtn.className = 'expanded-btn';
+    stopBtn.type = 'button';
     stopBtn.title = 'Parar';
     stopBtn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12"/></svg>';
-    stopBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
+    this.bindControlAction(stopBtn, () => {
+      const target = this.playerFor(streamName);
+      if (!target) {
+        return;
+      }
       if (this.isStopped(streamName)) {
-        this.togglePlay(streamName, e);
+        this.stoppedStreams.delete(streamName);
+        this.offlineStrikes.delete(streamName);
+        this.frameStates.delete(streamName);
+        try {
+          target.restart();
+        } catch (err) {
+          console.warn('[streams] restart failed for', streamName, err);
+        }
       } else {
-        this.stopStream(streamName, e);
+        this.stopStream(streamName, new Event('stop'));
       }
     });
     controls.appendChild(stopBtn);
 
     const muteBtn = document.createElement('button');
     muteBtn.className = 'expanded-btn';
+    muteBtn.type = 'button';
     const syncMuteBtn = () => {
       const muted = !!player.video?.muted;
       muteBtn.innerHTML = this.muteIcon(muted);
@@ -725,8 +741,7 @@ export class AppComponent implements AfterViewInit, OnDestroy {
     };
     syncMuteBtn();
     player.addEventListener('volumechange', syncMuteBtn);
-    muteBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
+    this.bindControlAction(muteBtn, () => {
       if (!player.video) {
         return;
       }
@@ -736,6 +751,30 @@ export class AppComponent implements AfterViewInit, OnDestroy {
     controls.appendChild(muteBtn);
 
     return controls;
+  }
+
+  /**
+   * Binds a control action to both `pointerdown` and `click`. The pointer
+   * path fires on press, so it is not swallowed when the element moves under
+   * the cursor (e.g. during the FLIP expand animation); `click` remains for
+   * keyboard activation and is ignored when the pointer already handled it.
+   */
+  private bindControlAction(btn: HTMLButtonElement, action: () => void): void {
+    let lastPointerTs = 0;
+    btn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      lastPointerTs = Date.now();
+      action();
+    });
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      // Keyboard activation (Enter/Space) fires click without a preceding
+      // pointerdown; a recent pointerdown means this click is the duplicate.
+      if (Date.now() - lastPointerTs < 500) {
+        return;
+      }
+      action();
+    });
   }
 
   private muteIcon(muted: boolean): string {

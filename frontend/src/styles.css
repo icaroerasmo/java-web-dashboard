@@ -159,6 +159,7 @@ input.filter-hour {
   color: #fff;
   cursor: pointer;
   transition: background 0.2s;
+  touch-action: manipulation;
 }
 
 .expanded-view .expanded-btn:hover {
