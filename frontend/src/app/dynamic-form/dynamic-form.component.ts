@@ -1,7 +1,7 @@
 import { Component, Input, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { resolveEnumOptions, resolveSecretField, resolveToggleField } from '../services/field-registry';
+import { isVariableReference, resolveEnumOptions, resolveSecretField, resolveToggleField } from '../services/field-registry';
 
 @Component({
   selector: 'app-dynamic-form',
@@ -89,8 +89,9 @@ export class DynamicFormComponent implements OnInit {
     return `${this.getFieldPath(arrayKey)}[]`;
   }
 
-  isSecretField(key: string): boolean {
+  isSecretField(key: string, value: unknown = this.config[key]): boolean {
     const path = this.getFieldPath(key);
+    if (isVariableReference(value)) return false;
     return resolveSecretField(this.moduleName, path);
   }
 

@@ -89,3 +89,9 @@ export function resolveToggleField(
   if (!toggles) return false;
   return toggles.includes(currentPath);
 }
+
+const VARIABLE_REFERENCE_PATTERN = /\$\{[A-Za-z_][A-Za-z0-9_]*(?::-[^}]*)?\}/;
+
+export function isVariableReference(value: unknown): boolean {
+  return typeof value === 'string' && VARIABLE_REFERENCE_PATTERN.test(value);
+}

@@ -94,7 +94,7 @@
               <option [value]="opt">{{ opt }}</option>
             }
           </select>
-        } @else if (isSecretField(key)) {
+        } @else if (isSecretField(key, config[key])) {
           <div class="secret-field-wrapper">
             @if (isRevealed(key)) {
               <input type="text" [(ngModel)]="config[key]" class="field-input" />

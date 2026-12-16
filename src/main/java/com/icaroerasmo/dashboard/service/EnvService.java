@@ -27,6 +27,8 @@ public class EnvService {
     private static final Pattern ENV_ENTRY_PATTERN = Pattern.compile("^      ([A-Za-z_][A-Za-z0-9_]*):\\s*(.*)$");
     private static final Pattern ENV_FILE_LINE_PATTERN = Pattern.compile("^([A-Za-z_][A-Za-z0-9_]*)=(.*)$");
     private static final String SECRET_MARKER = "# secret";
+    private static final String GO2RTC_SERVICE = "go2rtc";
+    private static final String STREAM_QUOTE = "\\x27";
 
     private final DashboardProperties properties;
 
@@ -39,12 +41,257 @@ public class EnvService {
             EnvVar envVar = parseEnvEntry(entry.getKey(), entry.getValue());
             if (envVar.getRef() != null) {
                 EnvVar stored = envValues.get(envVar.getRef());
-                envVar.setValue(stored != null ? stored.getValue() : envVar.getDefaultValue());
+                envVar.setValue(toComposeValue(envVar));
                 envVar.setSecret(stored != null && stored.isSecret());
             }
             result.add(envVar);
         }
         return result;
+    }
+
+    public List<Map<String, String>> getGo2rtcSourceStreams() {
+        List<String> lines = readLines(Path.of(properties.getComposeFile()));
+        List<Map<String, String>> result = new ArrayList<>();
+        for (StreamSegment segment : readGo2rtcStreams(lines)) {
+            Map<String, String> item = new LinkedHashMap<>();
+            item.put("name", segment.name());
+            item.put("url", parseStreamUrl(segment.raw()));
+            result.add(item);
+        }
+        return result;
+    }
+
+    public void saveGo2rtcSourceStream(String name, String url) {
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("Stream name is required");
+        }
+        if (url == null || url.isBlank()) {
+            throw new IllegalArgumentException("Stream url is required");
+        }
+        Path composeFile = Path.of(properties.getComposeFile());
+        List<String> lines = readLines(composeFile);
+        int lineIndex = findGo2rtcStreamsLine(lines);
+        if (lineIndex < 0) {
+            throw new IllegalArgumentException("go2rtc streams block not found in compose file");
+        }
+        String line = lines.get(lineIndex);
+        int open = line.indexOf('{', line.indexOf("streams:"));
+        int close = findMatchingBrace(line, open);
+        if (open < 0 || close < 0) {
+            throw new IllegalStateException("Malformed go2rtc streams block in compose file");
+        }
+        String content = line.substring(open + 1, close);
+        List<StreamSegment> segments = splitStreamSegments(content);
+        String quote = detectQuote(segments);
+        boolean bracketDefault = segments.isEmpty() || detectListValues(segments);
+        List<String> parts = new ArrayList<>();
+        boolean replaced = false;
+        for (StreamSegment segment : segments) {
+            if (name.equals(segment.name())) {
+                parts.add(name + ": " + formatStreamValue(url, quote, isListValue(segment.raw())));
+                replaced = true;
+            } else {
+                parts.add(segment.raw());
+            }
+        }
+        if (!replaced) {
+            parts.add(name + ": " + formatStreamValue(url, quote, bracketDefault));
+        }
+        lines.set(lineIndex, line.substring(0, open + 1) + joinStreamParts(content, parts) + line.substring(close));
+        writeLines(composeFile, lines);
+        applyToContainer(GO2RTC_SERVICE);
+    }
+
+    public void removeGo2rtcSourceStream(String name) {
+        Path composeFile = Path.of(properties.getComposeFile());
+        List<String> lines = readLines(composeFile);
+        int lineIndex = findGo2rtcStreamsLine(lines);
+        if (lineIndex < 0) {
+            throw new IllegalArgumentException("go2rtc streams block not found in compose file");
+        }
+        String line = lines.get(lineIndex);
+        int open = line.indexOf('{', line.indexOf("streams:"));
+        int close = findMatchingBrace(line, open);
+        if (open < 0 || close < 0) {
+            throw new IllegalStateException("Malformed go2rtc streams block in compose file");
+        }
+        String content = line.substring(open + 1, close);
+        List<String> parts = new ArrayList<>();
+        for (StreamSegment segment : splitStreamSegments(content)) {
+            if (!name.equals(segment.name())) {
+                parts.add(segment.raw());
+            }
+        }
+        lines.set(lineIndex, line.substring(0, open + 1) + joinStreamParts(content, parts) + line.substring(close));
+        writeLines(composeFile, lines);
+        applyToContainer(GO2RTC_SERVICE);
+    }
+
+    private List<StreamSegment> readGo2rtcStreams(List<String> lines) {
+        int lineIndex = findGo2rtcStreamsLine(lines);
+        if (lineIndex < 0) {
+            return List.of();
+        }
+        String line = lines.get(lineIndex);
+        int open = line.indexOf('{', line.indexOf("streams:"));
+        int close = findMatchingBrace(line, open);
+        if (open < 0 || close < 0) {
+            return List.of();
+        }
+        return splitStreamSegments(line.substring(open + 1, close));
+    }
+
+    private int findGo2rtcStreamsLine(List<String> lines) {
+        int serviceStart = findServiceStart(lines, GO2RTC_SERVICE);
+        if (serviceStart < 0) {
+            return -1;
+        }
+        int serviceEnd = findServiceEnd(lines, serviceStart);
+        for (int i = serviceStart; i <= serviceEnd; i++) {
+            if (lines.get(i).contains("streams:")) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private int findMatchingBrace(String line, int open) {
+        if (open < 0) {
+            return -1;
+        }
+        int depth = 0;
+        for (int i = open; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (c == '{') {
+                depth++;
+            } else if (c == '}') {
+                depth--;
+                if (depth == 0) {
+                    return i;
+                }
+            }
+        }
+        return -1;
+    }
+
+    private List<StreamSegment> splitStreamSegments(String content) {
+        List<StreamSegment> segments = new ArrayList<>();
+        int depth = 0;
+        boolean inQuote = false;
+        int start = 0;
+        int i = 0;
+        while (i < content.length()) {
+            if (content.startsWith(STREAM_QUOTE, i)) {
+                inQuote = !inQuote;
+                i += STREAM_QUOTE.length();
+                continue;
+            }
+            char c = content.charAt(i);
+            if (c == '\'') {
+                inQuote = !inQuote;
+                i++;
+                continue;
+            }
+            if (!inQuote) {
+                if (c == '{' || c == '[' || c == '(') {
+                    depth++;
+                } else if (c == '}' || c == ']' || c == ')') {
+                    depth--;
+                } else if (c == ',' && depth == 0) {
+                    addStreamSegment(segments, content.substring(start, i));
+                    start = i + 1;
+                }
+            }
+            i++;
+        }
+        addStreamSegment(segments, content.substring(start));
+        return segments;
+    }
+
+    private void addStreamSegment(List<StreamSegment> segments, String raw) {
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty()) {
+            return;
+        }
+        int colon = trimmed.indexOf(':');
+        if (colon <= 0) {
+            return;
+        }
+        segments.add(new StreamSegment(trimmed, trimmed.substring(0, colon).trim()));
+    }
+
+    private String parseStreamUrl(String raw) {
+        int colon = raw.indexOf(':');
+        if (colon < 0) {
+            return "";
+        }
+        String value = raw.substring(colon + 1).trim();
+        if (isListValue(raw)) {
+            value = value.substring(1, value.length() - 1).trim();
+        }
+        if (value.startsWith(STREAM_QUOTE) && value.endsWith(STREAM_QUOTE)
+                && value.length() >= STREAM_QUOTE.length() * 2) {
+            return value.substring(STREAM_QUOTE.length(), value.length() - STREAM_QUOTE.length());
+        }
+        if (value.length() >= 2 && value.startsWith("'") && value.endsWith("'")) {
+            return value.substring(1, value.length() - 1);
+        }
+        return value;
+    }
+
+    private boolean isListValue(String raw) {
+        int colon = raw.indexOf(':');
+        if (colon < 0) {
+            return false;
+        }
+        String value = raw.substring(colon + 1).trim();
+        return value.startsWith("[") && value.endsWith("]");
+    }
+
+    private boolean detectListValues(List<StreamSegment> segments) {
+        for (StreamSegment segment : segments) {
+            if (isListValue(segment.raw())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private String formatStreamValue(String url, String quote, boolean listValue) {
+        String quoted = quote + url + quote;
+        return listValue ? "[" + quoted + "]" : quoted;
+    }
+
+    private String detectQuote(List<StreamSegment> segments) {
+        for (StreamSegment segment : segments) {
+            if (segment.raw().contains(STREAM_QUOTE)) {
+                return STREAM_QUOTE;
+            }
+            if (segment.raw().contains("'")) {
+                return "'";
+            }
+        }
+        return STREAM_QUOTE;
+    }
+
+    private String joinStreamParts(String content, List<String> parts) {
+        int leadingEnd = 0;
+        while (leadingEnd < content.length() && Character.isWhitespace(content.charAt(leadingEnd))) {
+            leadingEnd++;
+        }
+        int trailingStart = content.length();
+        while (trailingStart > leadingEnd && Character.isWhitespace(content.charAt(trailingStart - 1))) {
+            trailingStart--;
+        }
+        String leading = content.substring(0, leadingEnd);
+        String trailing = content.substring(trailingStart);
+        if (parts.isEmpty()) {
+            return "";
+        }
+        return leading + String.join(", ", parts) + trailing;
+    }
+
+    private record StreamSegment(String raw, String name) {
     }
 
     public List<EnvVar> getGlobalEnvVars() {
@@ -175,6 +422,9 @@ public class EnvService {
                 stored.setSecret(envVar.isSecret());
                 envValues.put(envVar.getKey(), stored);
             } else if (envVar.getRef() != null && envVar.getValue() != null) {
+                if (Objects.equals(envVar.getValue(), toComposeValue(envVar))) {
+                    continue;
+                }
                 EnvVar stored = envValues.get(envVar.getRef());
                 if (stored == null) {
                     stored = new EnvVar();

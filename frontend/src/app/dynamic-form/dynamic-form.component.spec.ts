@@ -71,6 +71,29 @@ describe('DynamicFormComponent', () => {
     expect(fieldLabels()).toContain('retry-wait');
   });
 
+  it('does not mask a secret field whose value is a variable reference', async () => {
+    createComponent({
+      rtsp: { cameras: [{ url: '${RTSP_CAMERA1_URL}', protocol: 'tcp' }] }
+    }, 'java-rtsp-recorder');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelectorAll('input[type="password"]').length).toBe(0);
+    const inputs = Array.from(fixture.nativeElement.querySelectorAll('input[type="text"]')) as HTMLInputElement[];
+    const urlInput = inputs.find(i => i.value === '${RTSP_CAMERA1_URL}');
+    expect(urlInput).toBeTruthy();
+  });
+
+  it('keeps masking a secret field whose value is a literal', async () => {
+    createComponent({
+      rtsp: { cameras: [{ url: 'rtsp://user:pass@host/stream', protocol: 'tcp' }] }
+    }, 'java-rtsp-recorder');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelectorAll('input[type="password"]').length).toBe(1);
+  });
+
   it('keeps a nested number field visible when erased', () => {
     createComponent({
       rtsp: { 'max-retries': 3, 'binary-path': 'ffmpeg' }
