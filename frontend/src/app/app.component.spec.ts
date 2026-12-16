@@ -136,5 +136,27 @@ describe('AppComponent', () => {
       expect(clicks).toBe(0);
       expect(player.video.muted).toBeTrue();
     });
+
+    it('responde ao pointerdown (primeiro clique nao e engolido pela animacao)', () => {
+      const component = createComponent();
+      const player = expandedPlayerStub(false);
+      const btn = muteButton(component, player);
+
+      btn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      expect(player.video.muted).toBeTrue();
+      expect(btn.title).toBe('Com som');
+    });
+
+    it('nao executa a acao duas vezes quando pointerdown e seguido de click', () => {
+      const component = createComponent();
+      const player = expandedPlayerStub(false);
+      const btn = muteButton(component, player);
+
+      btn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      btn.click();
+
+      // mute toggled exactly once: false -> true
+      expect(player.video.muted).toBeTrue();
+    });
   });
 });
