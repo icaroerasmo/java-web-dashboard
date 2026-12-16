@@ -76,6 +76,13 @@ export class VideoRTC extends HTMLElement {
         };
 
         /**
+         * [info] True while the audio is muted only because the browser blocked
+         * autoplay. Any mute requested by the user is never overridden.
+         * @type {boolean}
+         */
+        this.autoMuted = false;
+
+        /**
          * [info] WebSocket connection state. Values: CONNECTING, OPEN, CLOSED
          * @type {number}
          */
@@ -173,6 +180,7 @@ export class VideoRTC extends HTMLElement {
             }
             if (name === 'NotAllowedError' || name === 'SecurityError') {
                 if (!this.video.muted) {
+                    this.autoMuted = true;
                     this.video.muted = true;
                     this.video.play().catch(er => {
                         console.warn(er);
@@ -182,6 +190,17 @@ export class VideoRTC extends HTMLElement {
             }
             console.warn(err);
         });
+    }
+
+    /**
+     * Relay volume/mute changes of the video element to the host element, so
+     * external controls can follow the real playback state.
+     */
+    onvolumechange() {
+        if (!this.video.muted) {
+            this.autoMuted = false;
+        }
+        this.dispatchEvent(new Event('volumechange'));
     }
 
     /**
@@ -281,6 +300,8 @@ export class VideoRTC extends HTMLElement {
         this.video.style.height = '100%';
 
         this.appendChild(this.video);
+
+        this.video.addEventListener('volumechange', () => this.onvolumechange());
 
         this.video.addEventListener('error', ev => {
             const err = this.video.error;
@@ -643,7 +664,8 @@ export class VideoRTC extends HTMLElement {
 
             if (rtcPriority >= msePriority) {
                 this.video.srcObject = stream;
-                if (this.media.includes('audio')) {
+                if (this.autoMuted && this.media.includes('audio')) {
+                    this.autoMuted = false;
                     this.video.muted = false;
                 }
                 this.play();

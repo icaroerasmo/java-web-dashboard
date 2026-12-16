@@ -15,6 +15,20 @@ describe('AppComponent', () => {
     return { media, video: { paused } };
   }
 
+  const SOUND_ICON = '<path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>';
+  const MUTED_ICON = '<line x1="23" y1="9" x2="17" y2="15"></line>';
+
+  function expandedPlayerStub(muted: boolean): any {
+    const el: any = document.createElement('div');
+    el.video = { muted };
+    return el;
+  }
+
+  function muteButton(component: any, player: any): HTMLButtonElement {
+    const controls = component.buildExpandedControls('cam1', player);
+    return controls.querySelectorAll('button')[2] as HTMLButtonElement;
+  }
+
   it('playerFor prioriza o player expandido quando a stream esta expandida', () => {
     const component = createComponent();
     const tile = playerStub('video', false);
@@ -59,5 +73,68 @@ describe('AppComponent', () => {
     expanded.video.paused = false;
     tile.video.paused = true;
     expect(component.isPaused('cam1')).toBeFalse();
+  });
+
+  describe('botao de mute do player expandido', () => {
+    it('reflete o estado real do video ao abrir o player', () => {
+      const component = createComponent();
+      const unmutedBtn = muteButton(component, expandedPlayerStub(false));
+      const mutedBtn = muteButton(component, expandedPlayerStub(true));
+
+      expect(unmutedBtn.title).toBe('Mudo');
+      expect(unmutedBtn.innerHTML).toContain(SOUND_ICON);
+      expect(mutedBtn.title).toBe('Com som');
+      expect(mutedBtn.innerHTML).toContain(MUTED_ICON);
+    });
+
+    it('alterna entre mudo e som a cada clique', () => {
+      const component = createComponent();
+      const player = expandedPlayerStub(false);
+      const btn = muteButton(component, player);
+
+      btn.click();
+      expect(player.video.muted).toBeTrue();
+      expect(btn.title).toBe('Com som');
+      expect(btn.innerHTML).toContain(MUTED_ICON);
+
+      btn.click();
+      expect(player.video.muted).toBeFalse();
+      expect(btn.title).toBe('Mudo');
+      expect(btn.innerHTML).toContain(SOUND_ICON);
+    });
+
+    it('acompanha o mudo alterado pelo player em uma reconexao', () => {
+      const component = createComponent();
+      const player = expandedPlayerStub(false);
+      const btn = muteButton(component, player);
+
+      btn.click();
+      expect(player.video.muted).toBeTrue();
+
+      player.video.muted = false;
+      player.dispatchEvent(new Event('volumechange'));
+      expect(btn.title).toBe('Mudo');
+      expect(btn.innerHTML).toContain(SOUND_ICON);
+
+      player.video.muted = true;
+      player.dispatchEvent(new Event('volumechange'));
+      expect(btn.title).toBe('Com som');
+      expect(btn.innerHTML).toContain(MUTED_ICON);
+    });
+
+    it('nao propaga o clique para o player expandido', () => {
+      const component = createComponent();
+      const player = expandedPlayerStub(false);
+      const controls = component.buildExpandedControls('cam1', player);
+      const wrapper = document.createElement('div');
+      wrapper.appendChild(controls);
+      let clicks = 0;
+      wrapper.addEventListener('click', () => clicks++);
+
+      (controls.querySelectorAll('button')[2] as HTMLButtonElement).click();
+
+      expect(clicks).toBe(0);
+      expect(player.video.muted).toBeTrue();
+    });
   });
 });

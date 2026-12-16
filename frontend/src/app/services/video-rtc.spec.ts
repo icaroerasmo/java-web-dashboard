@@ -75,21 +75,75 @@ describe('VideoRTC', () => {
           return calls === 1 ? Promise.reject(errorNamed('SecurityError')) : Promise.resolve();
         }
       };
-      const player = createPlayer(video);
+      const player = createPlayer(video, { autoMuted: false });
 
       player.play();
       await flush();
 
       expect(video.muted).toBeTrue();
+      expect(player.autoMuted).toBeTrue();
       expect(calls).toBe(2);
+    });
+
+    it('nao marca como mudo de autoplay quando o mudo veio do usuario', async () => {
+      const video: any = {
+        muted: true,
+        play: () => Promise.reject(errorNamed('NotAllowedError'))
+      };
+      const player = createPlayer(video, { autoMuted: false });
+
+      player.play();
+      await flush();
+
+      expect(video.muted).toBeTrue();
+      expect(player.autoMuted).toBeFalse();
+    });
+  });
+
+  describe('volumechange', () => {
+    beforeAll(() => {
+      if (!customElements.get('video-rtc')) {
+        customElements.define('video-rtc', VideoRTC);
+      }
+    });
+
+    it('repassa as mudancas de mudo do video para o elemento hospedeiro', async () => {
+      const el: any = document.createElement('video-rtc');
+      document.body.appendChild(el);
+      try {
+        const seen: boolean[] = [];
+        el.addEventListener('volumechange', () => seen.push(el.video.muted));
+
+        el.video.muted = true;
+        await flush();
+        el.video.muted = false;
+        await flush();
+
+        expect(seen.length).toBeGreaterThan(0);
+        expect(seen[seen.length - 1]).toBeFalse();
+      } finally {
+        el.video.srcObject = null;
+        el.remove();
+      }
+    });
+
+    it('limpa o mudo automatico assim que o video deixa de estar mudo', () => {
+      const video: any = { muted: false };
+      const player = createPlayer(video, { autoMuted: true, dispatchEvent: jasmine.createSpy('dispatchEvent') });
+
+      player.onvolumechange();
+
+      expect(player.autoMuted).toBeFalse();
+      expect(player.dispatchEvent).toHaveBeenCalled();
     });
   });
 
   describe('onpcvideo', () => {
-    it('reativa o audio ao receber o stream WebRTC em um player com audio', () => {
+    it('reativa o audio silenciado pelo bloqueio de autoplay ao receber o stream WebRTC', () => {
       const stream = streamStub(true);
       const video: any = { srcObject: null, muted: true };
       const player = createPlayer(video, {
+        autoMuted: true,
         pc: pcStub(''),
         ws: null,
         media: 'video,audio',
@@ -102,6 +156,26 @@ describe('VideoRTC', () => {
 
       expect(video.srcObject).toBe(stream);
       expect(video.muted).toBeFalse();
+      expect(player.autoMuted).toBeFalse();
+      expect(player.play).toHaveBeenCalled();
+    });
+
+    it('nao desfaz o mudo escolhido pelo usuario quando o WebRTC reconecta', () => {
+      const stream = streamStub(true);
+      const video: any = { srcObject: null, muted: true };
+      const player = createPlayer(video, {
+        autoMuted: false,
+        pc: pcStub(''),
+        ws: null,
+        media: 'video,audio',
+        mseCodecs: '',
+        play: jasmine.createSpy('play')
+      });
+
+      player.onpcvideo({ srcObject: stream });
+
+      expect(video.srcObject).toBe(stream);
+      expect(video.muted).toBeTrue();
       expect(player.play).toHaveBeenCalled();
     });
 
