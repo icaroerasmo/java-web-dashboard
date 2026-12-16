@@ -164,13 +164,23 @@ export class VideoRTC extends HTMLElement {
      * https://developer.chrome.com/blog/autoplay/
      */
     play() {
-        this.video.play().catch(() => {
-            if (!this.video.muted) {
-                this.video.muted = true;
-                this.video.play().catch(er => {
-                    console.warn(er);
-                });
+        this.video.play().catch(err => {
+            const name = err && err.name;
+            if (name === 'AbortError') {
+                // play() interrupted by a new source (e.g. MSE -> WebRTC), the new
+                // play() call will resume playback; muting here would kill the audio
+                return;
             }
+            if (name === 'NotAllowedError' || name === 'SecurityError') {
+                if (!this.video.muted) {
+                    this.video.muted = true;
+                    this.video.play().catch(er => {
+                        console.warn(er);
+                    });
+                }
+                return;
+            }
+            console.warn(err);
         });
     }
 
@@ -629,9 +639,13 @@ export class VideoRTC extends HTMLElement {
             if (this.mseCodecs.includes('hvc1.')) msePriority += 0x230;
             if (this.mseCodecs.includes('avc1.')) msePriority += 0x210;
             if (this.mseCodecs.includes('mp4a.')) msePriority += 0x101;
+            if (this.mseCodecs.includes('flac')) msePriority += 0x101;
 
             if (rtcPriority >= msePriority) {
                 this.video.srcObject = stream;
+                if (this.media.includes('audio')) {
+                    this.video.muted = false;
+                }
                 this.play();
 
                 this.pcState = WebSocket.OPEN;

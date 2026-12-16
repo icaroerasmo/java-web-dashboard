@@ -534,12 +534,12 @@ export class AppComponent implements AfterViewInit, OnDestroy {
   }
 
   private playerFor(streamName: string): VideoRTC | undefined {
+    if (this.expanded?.name === streamName) {
+      return this.expandedPlayer ?? undefined;
+    }
     const index = this.streams.findIndex((s) => s.name === streamName);
     if (index >= 0 && index < this.players.length) {
       return this.players[index];
-    }
-    if (this.expanded?.name === streamName) {
-      return this.expandedPlayer ?? undefined;
     }
     return undefined;
   }
