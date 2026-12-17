@@ -650,9 +650,18 @@ export class AppComponent implements AfterViewInit, OnDestroy {
     backdrop.addEventListener('pointerdown', () => this.closeExpanded());
     overlay.appendChild(backdrop);
 
+    // Android Chrome promotes <video> to a native compositing layer that is
+    // drawn on top of regular DOM regardless of z-index. Keeping the player in
+    // the same box as the buttons let that layer cover (and swallow taps on)
+    // the controls -- the "whole frame flashes" symptom. Give the player its
+    // own zone that ends ABOVE a separate, opaque control bar so the two can
+    // never overlap.
+    const videoZone = document.createElement('div');
+    videoZone.className = 'expanded-video-zone';
+
     const player = this.createPlayer(stream.name, true);
     this.expandedPlayer = player;
-    overlay.appendChild(player);
+    videoZone.appendChild(player);
 
     const offline = document.createElement('div');
     offline.className = 'expanded-offline';
@@ -662,14 +671,15 @@ export class AppComponent implements AfterViewInit, OnDestroy {
     offlineLabel.className = 'expanded-offline-label';
     offlineLabel.textContent = this.offlineLabel(stream.name);
     offline.appendChild(offlineLabel);
-    overlay.appendChild(offline);
+    videoZone.appendChild(offline);
     this.expandedOfflineOverlay = offline;
 
     const label = document.createElement('span');
     label.className = 'expanded-label';
     label.textContent = stream.name;
-    overlay.appendChild(label);
+    videoZone.appendChild(label);
 
+    overlay.appendChild(videoZone);
     overlay.appendChild(this.buildExpandedControls(stream.name, player));
 
     host.appendChild(overlay);
