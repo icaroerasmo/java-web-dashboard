@@ -112,6 +112,15 @@ input.filter-hour {
   cursor: pointer;
 }
 
+/* Tap outside to close lives on this dedicated layer. The player and the
+   offline overlay never receive pointer events, and the controls stay above
+   it, so a control tap can never be retargeted into a "close" gesture. */
+.expanded-view .expanded-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
 .expanded-view video-rtc {
   display: block;
   width: 100%;
@@ -145,7 +154,8 @@ input.filter-hour {
   display: flex;
   align-items: center;
   gap: 6px;
-  z-index: 5;
+  z-index: 10;
+  pointer-events: auto;
 }
 
 .expanded-view .expanded-btn {
@@ -183,6 +193,7 @@ input.filter-hour {
   background: #000;
   z-index: 2;
   display: block;
+  pointer-events: none;
 }
 
 .expanded-view .expanded-offline-bars {

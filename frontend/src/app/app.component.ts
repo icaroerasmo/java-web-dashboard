@@ -639,6 +639,17 @@ export class AppComponent implements AfterViewInit, OnDestroy {
     overlay.style.transform = this.expandedStartTransform;
     overlay.style.transition = 'none';
 
+    // Dedicated backdrop owns the "tap outside to close" gesture. Keeping that
+    // listener on the overlay itself made every tap inside the expanded player
+    // ambiguous on touch browsers: if the click was retargeted (pointer capture,
+    // SVG child, WKWebView gesture) the overlay handler treated it as a tap on
+    // the background. Buttons are always above the backdrop, so their events
+    // can never be mistaken for a close gesture.
+    const backdrop = document.createElement('div');
+    backdrop.className = 'expanded-backdrop';
+    backdrop.addEventListener('pointerdown', () => this.closeExpanded());
+    overlay.appendChild(backdrop);
+
     const player = this.createPlayer(stream.name, true);
     this.expandedPlayer = player;
     overlay.appendChild(player);
@@ -660,14 +671,6 @@ export class AppComponent implements AfterViewInit, OnDestroy {
     overlay.appendChild(label);
 
     overlay.appendChild(this.buildExpandedControls(stream.name, player));
-
-    overlay.addEventListener('click', (e) => {
-      const target = e.target as HTMLElement | null;
-      if (target && target.closest('.expanded-controls')) {
-        return;
-      }
-      this.closeExpanded();
-    });
 
     host.appendChild(overlay);
     host.style.overflowY = 'hidden';
@@ -799,17 +802,27 @@ export class AppComponent implements AfterViewInit, OnDestroy {
    * follow-up `pointerup`/`click` are also delivered to this button instead of
    * whatever element ended up under the finger/cursor.
    *
-   * Dedupe is time-based, not a flag reset by `pointercancel`: WebKit on iOS
-   * standalone PWAs can cancel the pointer (gesture reserved by WKWebView) and
-   * still deliver a `click`. A flag cleared on cancel let that click toggle the
-   * action a second time, so the first tap appeared to do nothing. Any click
-   * arriving shortly after a pointer press is therefore always ignored, even
-   * if a cancel happened in between. Keyboard activation (Enter/Space) has no
-   * recent pointer press and still runs the action.
+   * Dedupe uses a flag released by a timer, never event timestamps: some mobile
+   * browsers report `pointerdown` and `click` timeStamps on different epochs,
+   * which made the comparison fail and ran the action twice (the first tap
+   * looked inert). `pointercancel` also keeps the flag, because WebKit/iOS
+   * standalone PWAs can cancel the pointer and still deliver a `click`.
+   * Keyboard activation (Enter/Space) has no recent pointer press and still
+   * runs the action.
    */
   private bindControlAction(btn: HTMLButtonElement, action: () => void): void {
-    const POINTER_CLICK_WINDOW_MS = 800;
-    let lastPointerDown = -Infinity;
+    const POINTER_CLICK_SUPPRESS_MS = 1500;
+    let suppressClick = false;
+    let resetTimer: number | undefined;
+
+    const releaseClickSuppression = () => {
+      suppressClick = false;
+      if (resetTimer !== undefined) {
+        window.clearTimeout(resetTimer);
+        resetTimer = undefined;
+      }
+    };
+
     btn.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
       try {
@@ -817,7 +830,9 @@ export class AppComponent implements AfterViewInit, OnDestroy {
       } catch {
         // pointer capture is best-effort (older browsers / synthetic events)
       }
-      lastPointerDown = e.timeStamp;
+      releaseClickSuppression();
+      suppressClick = true;
+      resetTimer = window.setTimeout(releaseClickSuppression, POINTER_CLICK_SUPPRESS_MS);
       action();
     });
     btn.addEventListener('pointerup', (e) => {
@@ -825,14 +840,14 @@ export class AppComponent implements AfterViewInit, OnDestroy {
     });
     btn.addEventListener('pointercancel', (e) => {
       e.stopPropagation();
-      // Do NOT clear the timestamp here: the click that follows a cancelled
-      // pointer must still be recognized as part of the same tap.
+      // Keep suppressClick: the click that follows a cancelled pointer must
+      // still be recognized as part of the same tap.
     });
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       e.preventDefault();
-      if (e.timeStamp - lastPointerDown < POINTER_CLICK_WINDOW_MS) {
-        lastPointerDown = -Infinity;
+      if (suppressClick) {
+        releaseClickSuppression();
         return;
       }
       action();
