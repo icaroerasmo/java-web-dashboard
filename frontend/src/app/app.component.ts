@@ -654,7 +654,7 @@ export class AppComponent implements AfterViewInit, OnDestroy {
       // `click` arrives after the control gesture. If a button was just
       // pressed, this is the tail of that tap (retargeted by the touch
       // browser), not a request to close.
-      if (Date.now() - this.lastControlPointerDownAt < 700) {
+      if (Date.now() - this.lastControlPointerDownAt < 250) {
         return;
       }
       this.closeExpanded();
