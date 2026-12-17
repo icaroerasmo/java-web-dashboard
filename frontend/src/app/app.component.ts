@@ -58,6 +58,9 @@ export class AppComponent implements AfterViewInit, OnDestroy {
   private players: VideoRTC[] = [];
   private expandedOverlay: HTMLElement | null = null;
   private expandedPlayer: VideoRTC | null = null;
+  // A control press must never be reinterpreted as "tap outside to close":
+  // on touch browsers the backdrop click can arrive after the button gesture.
+  private lastControlPointerDownAt = 0;
   private expandedStartTransform = '';
   private expandedTile: HTMLElement | null = null;
   private expandedOfflineOverlay: HTMLElement | null = null;
@@ -647,7 +650,15 @@ export class AppComponent implements AfterViewInit, OnDestroy {
     // can never be mistaken for a close gesture.
     const backdrop = document.createElement('div');
     backdrop.className = 'expanded-backdrop';
-    backdrop.addEventListener('pointerdown', () => this.closeExpanded());
+    backdrop.addEventListener('click', () => {
+      // `click` arrives after the control gesture. If a button was just
+      // pressed, this is the tail of that tap (retargeted by the touch
+      // browser), not a request to close.
+      if (Date.now() - this.lastControlPointerDownAt < 700) {
+        return;
+      }
+      this.closeExpanded();
+    });
     overlay.appendChild(backdrop);
 
     // Android Chrome promotes <video> to a native compositing layer that is
@@ -712,15 +723,19 @@ export class AppComponent implements AfterViewInit, OnDestroy {
     playBtn.appendChild(playIconPause);
     playBtn.appendChild(playIconResume);
     playBtn.title = 'Pausar';
+    // These buttons belong to the expanded player instance. Resolving through
+    // playerFor() here made the action fall through to the tile whenever the
+    // overlay was closing (this.expanded already null), so taps appeared to
+    // control the small player instead. Always use the captured instance.
     const syncPlayBtn = () => {
-      const willPause = !(this.playerFor(streamName)?.video?.paused ?? true);
+      const willPause = !(player.video?.paused ?? true);
       playIconPause.style.display = willPause ? '' : 'none';
       playIconResume.style.display = willPause ? 'none' : '';
       playBtn.title = willPause ? 'Pausar' : 'Reproduzir';
     };
     const playAction = () => {
-      const target = this.playerFor(streamName);
-      if (!target || !target.video) {
+      const target = player;
+      if (!target.video) {
         return;
       }
       const willPause = !target.video.paused;
@@ -745,7 +760,7 @@ export class AppComponent implements AfterViewInit, OnDestroy {
     stopBtn.title = 'Parar';
     stopBtn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12"/></svg>';
     this.bindControlAction(stopBtn, () => {
-      const target = this.playerFor(streamName);
+      const target = player;
       if (!target) {
         return;
       }
@@ -842,6 +857,7 @@ export class AppComponent implements AfterViewInit, OnDestroy {
       }
       releaseClickSuppression();
       suppressClick = true;
+      this.lastControlPointerDownAt = Date.now();
       resetTimer = window.setTimeout(releaseClickSuppression, POINTER_CLICK_SUPPRESS_MS);
       action();
     });
