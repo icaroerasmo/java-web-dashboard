@@ -797,12 +797,19 @@ export class AppComponent implements AfterViewInit, OnDestroy {
    * press, so it is not swallowed when the element moves under the cursor
    * (e.g. during the FLIP expand animation); the pointer is captured so the
    * follow-up `pointerup`/`click` are also delivered to this button instead of
-   * whatever element ended up under the finger/cursor. `click` runs the action
-   * only for keyboard activation (Enter/Space, which has `detail === 0`), so a
-   * synthetic touch/mouse click never fires the action twice.
+   * whatever element ended up under the finger/cursor.
+   *
+   * Dedupe is time-based, not a flag reset by `pointercancel`: WebKit on iOS
+   * standalone PWAs can cancel the pointer (gesture reserved by WKWebView) and
+   * still deliver a `click`. A flag cleared on cancel let that click toggle the
+   * action a second time, so the first tap appeared to do nothing. Any click
+   * arriving shortly after a pointer press is therefore always ignored, even
+   * if a cancel happened in between. Keyboard activation (Enter/Space) has no
+   * recent pointer press and still runs the action.
    */
   private bindControlAction(btn: HTMLButtonElement, action: () => void): void {
-    let pointerHandled = false;
+    const POINTER_CLICK_WINDOW_MS = 800;
+    let lastPointerDown = -Infinity;
     btn.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
       try {
@@ -810,20 +817,22 @@ export class AppComponent implements AfterViewInit, OnDestroy {
       } catch {
         // pointer capture is best-effort (older browsers / synthetic events)
       }
-      pointerHandled = true;
+      lastPointerDown = e.timeStamp;
       action();
     });
     btn.addEventListener('pointerup', (e) => {
       e.stopPropagation();
     });
-    btn.addEventListener('pointercancel', () => {
-      pointerHandled = false;
+    btn.addEventListener('pointercancel', (e) => {
+      e.stopPropagation();
+      // Do NOT clear the timestamp here: the click that follows a cancelled
+      // pointer must still be recognized as part of the same tap.
     });
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       e.preventDefault();
-      if (pointerHandled) {
-        pointerHandled = false;
+      if (e.timeStamp - lastPointerDown < POINTER_CLICK_WINDOW_MS) {
+        lastPointerDown = -Infinity;
         return;
       }
       action();
