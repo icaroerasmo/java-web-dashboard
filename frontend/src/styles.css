@@ -116,6 +116,7 @@ input.filter-hour {
   display: block;
   width: 100%;
   height: 100%;
+  pointer-events: none;
 }
 
 .expanded-view video-rtc video {
@@ -168,6 +169,12 @@ input.filter-hour {
 
 .expanded-view .expanded-btn svg {
   display: block;
+}
+
+.expanded-view .expanded-btn span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .expanded-view .expanded-offline {

@@ -661,7 +661,13 @@ export class AppComponent implements AfterViewInit, OnDestroy {
 
     overlay.appendChild(this.buildExpandedControls(stream.name, player));
 
-    overlay.addEventListener('click', () => this.closeExpanded());
+    overlay.addEventListener('click', (e) => {
+      const target = e.target as HTMLElement | null;
+      if (target && target.closest('.expanded-controls')) {
+        return;
+      }
+      this.closeExpanded();
+    });
 
     host.appendChild(overlay);
     host.style.overflowY = 'hidden';
@@ -679,11 +685,26 @@ export class AppComponent implements AfterViewInit, OnDestroy {
     const controls = document.createElement('div');
     controls.className = 'expanded-controls';
 
+    // Two pre-rendered icons toggled via `display` so the DOM node under a
+    // pointer is never replaced mid-gesture (replacing it breaks click/tap
+    // delivery on mobile browsers).
     const playBtn = document.createElement('button');
     playBtn.className = 'expanded-btn';
     playBtn.type = 'button';
-    playBtn.innerHTML = this.playPauseIcon(true);
+    const playIconPause = document.createElement('span');
+    playIconPause.innerHTML = this.playPauseIcon(true);
+    const playIconResume = document.createElement('span');
+    playIconResume.innerHTML = this.playPauseIcon(false);
+    playIconResume.style.display = 'none';
+    playBtn.appendChild(playIconPause);
+    playBtn.appendChild(playIconResume);
     playBtn.title = 'Pausar';
+    const syncPlayBtn = () => {
+      const willPause = !(this.playerFor(streamName)?.video?.paused ?? true);
+      playIconPause.style.display = willPause ? '' : 'none';
+      playIconResume.style.display = willPause ? 'none' : '';
+      playBtn.title = willPause ? 'Pausar' : 'Reproduzir';
+    };
     const playAction = () => {
       const target = this.playerFor(streamName);
       if (!target || !target.video) {
@@ -700,8 +721,7 @@ export class AppComponent implements AfterViewInit, OnDestroy {
       } else {
         target.play();
       }
-      playBtn.innerHTML = this.playPauseIcon(!willPause);
-      playBtn.title = willPause ? 'Reproduzir' : 'Pausar';
+      syncPlayBtn();
     };
     this.bindControlAction(playBtn, playAction);
     controls.appendChild(playBtn);
@@ -734,9 +754,17 @@ export class AppComponent implements AfterViewInit, OnDestroy {
     const muteBtn = document.createElement('button');
     muteBtn.className = 'expanded-btn';
     muteBtn.type = 'button';
+    const muteIconOn = document.createElement('span');
+    muteIconOn.innerHTML = this.muteIcon(true);
+    const muteIconOff = document.createElement('span');
+    muteIconOff.innerHTML = this.muteIcon(false);
+    muteIconOff.style.display = 'none';
+    muteBtn.appendChild(muteIconOn);
+    muteBtn.appendChild(muteIconOff);
     const syncMuteBtn = () => {
       const muted = !!player.video?.muted;
-      muteBtn.innerHTML = this.muteIcon(muted);
+      muteIconOn.style.display = muted ? '' : 'none';
+      muteIconOff.style.display = muted ? 'none' : '';
       muteBtn.title = muted ? 'Com som' : 'Mudo';
     };
     syncMuteBtn();
@@ -745,7 +773,18 @@ export class AppComponent implements AfterViewInit, OnDestroy {
       if (!player.video) {
         return;
       }
+      const willUnmute = player.video.muted;
       player.video.muted = !player.video.muted;
+      if (willUnmute && player.video.paused) {
+        // Playback was paused (e.g. after stop). Restart now that we have a
+        // user gesture; do NOT call the generic play() fallback here, which
+        // would re-mute on mobile autoplay restrictions.
+        try {
+          player.restart();
+        } catch (err) {
+          console.warn('[streams] restart after unmute failed for', streamName, err);
+        }
+      }
       syncMuteBtn();
     });
     controls.appendChild(muteBtn);
@@ -754,23 +793,37 @@ export class AppComponent implements AfterViewInit, OnDestroy {
   }
 
   /**
-   * Binds a control action to both `pointerdown` and `click`. The pointer
-   * path fires on press, so it is not swallowed when the element moves under
-   * the cursor (e.g. during the FLIP expand animation); `click` remains for
-   * keyboard activation and is ignored when the pointer already handled it.
+   * Binds a control action to `pointerdown` and `click`. `pointerdown` fires on
+   * press, so it is not swallowed when the element moves under the cursor
+   * (e.g. during the FLIP expand animation); the pointer is captured so the
+   * follow-up `pointerup`/`click` are also delivered to this button instead of
+   * whatever element ended up under the finger/cursor. `click` runs the action
+   * only for keyboard activation (Enter/Space, which has `detail === 0`), so a
+   * synthetic touch/mouse click never fires the action twice.
    */
   private bindControlAction(btn: HTMLButtonElement, action: () => void): void {
-    let lastPointerTs = 0;
+    let pointerHandled = false;
     btn.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
-      lastPointerTs = Date.now();
+      try {
+        btn.setPointerCapture(e.pointerId);
+      } catch {
+        // pointer capture is best-effort (older browsers / synthetic events)
+      }
+      pointerHandled = true;
       action();
+    });
+    btn.addEventListener('pointerup', (e) => {
+      e.stopPropagation();
+    });
+    btn.addEventListener('pointercancel', () => {
+      pointerHandled = false;
     });
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
-      // Keyboard activation (Enter/Space) fires click without a preceding
-      // pointerdown; a recent pointerdown means this click is the duplicate.
-      if (Date.now() - lastPointerTs < 500) {
+      e.preventDefault();
+      if (pointerHandled) {
+        pointerHandled = false;
         return;
       }
       action();
