@@ -158,5 +158,20 @@ describe('AppComponent', () => {
       // mute toggled exactly once: false -> true
       expect(player.video.muted).toBeTrue();
     });
+
+    it('nao executa duas vezes se o navegador cancelar o ponteiro antes do click (PWA iOS)', () => {
+      const component = createComponent();
+      const player = expandedPlayerStub(false);
+      const btn = muteButton(component, player);
+
+      btn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      btn.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true }));
+      btn.click();
+
+      // WebKit standalone pode cancelar o pointer e ainda entregar o click;
+      // o mute nao pode alternar duas vezes (false -> true -> false).
+      expect(player.video.muted).toBeTrue();
+      expect(btn.title).toBe('Com som');
+    });
   });
 });

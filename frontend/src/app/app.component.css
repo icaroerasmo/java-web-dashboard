@@ -495,7 +495,10 @@
   }
 }
 
-@media (hover: none) and (max-width: 640px) {
+/* Em touch nao existe hover: o primeiro toque so aplicaria o :hover e os
+   controles continuariam escondidos. Mostra-los em qualquer largura (inclui
+   paisagem e tablets), nao apenas em telas ate 640px. */
+@media (hover: none) {
   .camera-tile .tile-maximize {
     display: flex;
   }
@@ -504,11 +507,13 @@
     display: flex;
   }
 
-  .camera-tile .tile-label {
-    display: none;
-  }
-
   .camera-tile:active {
     border-color: #6cb4ee;
+  }
+}
+
+@media (hover: none) and (max-width: 640px) {
+  .camera-tile .tile-label {
+    display: none;
   }
 }
