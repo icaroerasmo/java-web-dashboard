@@ -173,5 +173,21 @@ describe('AppComponent', () => {
       expect(player.video.muted).toBeTrue();
       expect(btn.title).toBe('Com som');
     });
+
+    it('nao duplica a acao se pointerdown e click usarem epochs de timestamp diferentes', () => {
+      const component = createComponent();
+      const player = expandedPlayerStub(false);
+      const btn = muteButton(component, player);
+
+      btn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      const click = new MouseEvent('click', { bubbles: true });
+      Object.defineProperty(click, 'timeStamp', { value: 9_000_000 });
+      btn.dispatchEvent(click);
+
+      // Alguns navegadores mobile reportam timeStamps de pointer e click em
+      // bases distintas; a dedupe nao pode depender dessa comparacao.
+      expect(player.video.muted).toBeTrue();
+      expect(btn.title).toBe('Com som');
+    });
   });
 });
