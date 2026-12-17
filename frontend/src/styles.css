@@ -110,6 +110,19 @@ input.filter-hour {
   box-shadow: 0 16px 64px rgba(0, 0, 0, 0.6);
   transform-origin: center center;
   cursor: pointer;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Android Chrome renders <video> in a native layer above the document and
+   ignores CSS z-index. The player is confined to this zone, which ends above
+   the control bar, so the video surface can never sit under a button. */
+.expanded-view .expanded-video-zone {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
 }
 
 /* Tap outside to close lives on this dedicated layer. The player and the
@@ -147,14 +160,20 @@ input.filter-hour {
   pointer-events: none;
 }
 
+/* Separate opaque bar, below the player zone. Even if Android promotes the
+   video to a native overlay, it cannot cover or intercept these buttons. */
 .expanded-view .expanded-controls {
-  position: absolute;
-  bottom: 16px;
-  right: 16px;
+  position: relative;
+  z-index: 10;
+  flex: 0 0 auto;
+  min-height: 60px;
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 6px;
-  z-index: 10;
+  padding: 0 16px;
+  background: #000;
+  border-top: 1px solid rgba(255, 255, 255, 0.15);
   pointer-events: auto;
 }
 
@@ -175,6 +194,14 @@ input.filter-hour {
 
 .expanded-view .expanded-btn:hover {
   background: rgba(255, 255, 255, 0.25);
+}
+
+/* Touch targets stay comfortably tappable inside the dedicated bar. */
+@media (hover: none) {
+  .expanded-view .expanded-btn {
+    width: 44px;
+    height: 44px;
+  }
 }
 
 .expanded-view .expanded-btn svg {
