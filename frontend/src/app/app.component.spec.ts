@@ -220,4 +220,52 @@ describe('AppComponent', () => {
     expect(controls!.parentElement).toBe(overlay);
     expect(zone!.contains(controls)).toBeFalse();
   });
+
+  it('controles expandidos agem no player expandido mesmo com o estado ja limpo', () => {
+    const component = createComponent();
+    const tile = expandedPlayerStub(false);
+    tile.video.paused = false;
+    tile.play = jasmine.createSpy('tile.play');
+    tile.pause = jasmine.createSpy('tile.pause');
+    const expanded = expandedPlayerStub(false);
+    expanded.video.paused = true;
+    expanded.play = jasmine.createSpy('expanded.play');
+    expanded.pause = jasmine.createSpy('expanded.pause');
+    component.players = [tile];
+    component.expanded = null;
+    component.expandedPlayer = expanded;
+
+    const controls = component.buildExpandedControls('cam1', expanded);
+    (controls.querySelectorAll('button')[0] as HTMLButtonElement)
+      .dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+
+    // A acao pertence a instancia expandida; playerFor() cairia na tile.
+    expect(expanded.play).toHaveBeenCalled();
+    expect(tile.play).not.toHaveBeenCalled();
+  });
+
+  it('nao fecha o expandido quando o clique no backdrop e o rastro de um toque no botao', () => {
+    const component = createComponent();
+    const host = document.createElement('div');
+    const tile = document.createElement('div');
+    const rect = () => ({ left: 0, top: 0, width: 800, height: 600 }) as DOMRect;
+    host.getBoundingClientRect = rect;
+    tile.getBoundingClientRect = rect;
+    component.cameraWall = { nativeElement: host };
+    component.streams = [{ name: 'cam1', url: 'rtsp://go2rtc/cam1' }];
+    component.computeFlipTransform = () => 'translate(0, 0) scale(1)';
+    component.openStream(
+      component.streams[0],
+      { currentTarget: tile } as unknown as Event
+    );
+
+    const overlay = component.expandedOverlay as HTMLElement;
+    const btn = overlay.querySelector('.expanded-controls button') as HTMLButtonElement;
+    btn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    (overlay.querySelector('.expanded-backdrop') as HTMLElement)
+      .dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    expect(component.expanded).not.toBeNull();
+    expect(overlay.parentElement).toBe(host);
+  });
 });

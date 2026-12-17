@@ -224,8 +224,8 @@
   right: 8px;
   display: none;
   align-items: center;
-  gap: 4px;
-  padding: 4px;
+  gap: 12px;
+  padding: 6px 8px;
   border-radius: 6px;
   background: rgba(0, 0, 0, 0.55);
   z-index: 5;
