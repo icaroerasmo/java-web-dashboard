@@ -23,6 +23,7 @@ if (typeof customElements !== 'undefined' && !customElements.get('video-rtc')) {
 interface CameraStream {
   name: string;
   url: string;
+  src?: string;
 }
 
 @Component({
@@ -228,9 +229,16 @@ export class AppComponent implements AfterViewInit, OnDestroy {
     };
     this.configService.getGo2RtcStreams().subscribe({
       next: (list) => {
-        const streams = (list ?? []).filter(
-          (s: CameraStream) => !!s && !!s.name && !String(s.name).toLowerCase().endsWith('panel')
-        );
+        // Usa as streams H264 dedicadas ao frontend (compatíveis com Chrome e
+        // Firefox). O nome exibido é o nome base (sem o sufixo `_h264`), e a
+        // stream real (src) é usada no player.
+        const streams = (list ?? [])
+          .filter((s: CameraStream) => !!s && !!s.name && String(s.name).toLowerCase().endsWith('_h264'))
+          .map((s: CameraStream) => ({
+            name: String(s.name).replace(/_h264$/, ''),
+            url: s.url,
+            src: s.name,
+          }));
         const grid = this.computeResponsiveGrid(streams.length);
         settle(() => {
           this.loadingStreams = false;
@@ -325,25 +333,27 @@ export class AppComponent implements AfterViewInit, OnDestroy {
       const anchor = anchors[i].nativeElement;
       anchor.replaceChildren();
       if (i < this.streams.length) {
-        const player = this.createPlayer(this.streams[i].name, false);
+        const player = this.createPlayer(this.streams[i], false);
         anchor.appendChild(player);
         this.players.push(player);
       }
     }
   }
 
-  private createPlayer(streamName: string, withAudio: boolean): VideoRTC {
+  private createPlayer(stream: CameraStream, withAudio: boolean): VideoRTC {
     const el = document.createElement('video-rtc') as VideoRTC;
     el.style.width = '100%';
     el.style.height = '100%';
     el.style.display = 'block';
     el.media = withAudio ? 'video,audio' : 'video';
-    el.src = this.streamSource(streamName);
+    el.src = this.streamSource(stream);
     return el;
   }
 
-  private streamSource(streamName: string): string {
-    const encoded = encodeURIComponent(streamName);
+  private streamSource(stream: CameraStream): string {
+    // O player usa a stream H264 real (src); o nome base é só para exibição.
+    const srcName = stream.src ?? stream.name;
+    const encoded = encodeURIComponent(srcName);
     if (window.location.protocol === 'https:') {
       return `wss://${window.location.host}/go2rtc/api/ws?src=${encoded}`;
     }
@@ -670,7 +680,7 @@ export class AppComponent implements AfterViewInit, OnDestroy {
     const videoZone = document.createElement('div');
     videoZone.className = 'expanded-video-zone';
 
-    const player = this.createPlayer(stream.name, true);
+    const player = this.createPlayer(stream, true);
     this.expandedPlayer = player;
     videoZone.appendChild(player);
 
