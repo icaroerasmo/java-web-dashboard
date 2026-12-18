@@ -417,16 +417,11 @@ export class ConfigModalComponent implements OnChanges, OnDestroy {
     this.go2rtcLoading = true;
     this.configService.getGo2RtcStreams().subscribe({
       next: (streams) => {
-        // Exclui as streams H264 derivadas (sufixo `_h264`): são geradas por
-        // transcoding e não devem ser editadas/removidas pelo modal.
-        const editable = (streams ?? []).filter(
-          (s: any) => !!s && !!s.name && !String(s.name).toLowerCase().endsWith('_h264')
-        );
-        this.go2rtcStreams = editable.map((s: any) => ({
+        this.go2rtcStreams = streams.map((s: any) => ({
           name: s.name,
           url: s.url || ''
         }));
-        this.go2rtcOriginalNames = editable.map((s: any) => s.name);
+        this.go2rtcOriginalNames = streams.map((s: any) => s.name);
         this.go2rtcLoading = false;
       },
       error: () => {
