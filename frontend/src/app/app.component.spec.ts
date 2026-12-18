@@ -26,7 +26,7 @@ describe('AppComponent', () => {
 
   function muteButton(component: any, player: any): HTMLButtonElement {
     const controls = component.buildExpandedControls('cam1', player);
-    return controls.querySelectorAll('button')[2] as HTMLButtonElement;
+    return controls.querySelectorAll('button')[1] as HTMLButtonElement;
   }
 
   it('playerFor prioriza o player expandido quando a stream esta expandida', () => {
@@ -131,7 +131,7 @@ describe('AppComponent', () => {
       let clicks = 0;
       wrapper.addEventListener('click', () => clicks++);
 
-      (controls.querySelectorAll('button')[2] as HTMLButtonElement).click();
+      (controls.querySelectorAll('button')[1] as HTMLButtonElement).click();
 
       expect(clicks).toBe(0);
       expect(player.video.muted).toBeTrue();

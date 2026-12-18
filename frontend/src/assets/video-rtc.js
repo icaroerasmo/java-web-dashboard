@@ -294,6 +294,9 @@ export class VideoRTC extends HTMLElement {
         this.video.controls = false;
         this.video.playsInline = true;
         this.video.preload = 'auto';
+        // Áudio começa mutado por padrão: autoplay de vídeos mutados não é
+        // bloqueado pelo browser, e o usuário ativa o som via botão de mudo.
+        this.video.muted = true;
 
         this.video.style.display = 'block'; // fix bottom margin 4px
         this.video.style.width = '100%';
