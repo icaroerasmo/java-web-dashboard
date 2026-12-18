@@ -562,40 +562,13 @@ export class AppComponent implements AfterViewInit, OnDestroy {
   togglePlay(streamName: string, event: Event): void {
     event.stopPropagation();
     const player = this.playerFor(streamName);
-    if (!player) {
+    if (!player || !player.video) {
       return;
     }
-    if (this.stoppedStreams.has(streamName)) {
-      this.stoppedStreams.delete(streamName);
-      this.offlineStrikes.delete(streamName);
-      this.frameStates.delete(streamName);
-      try {
-        player.restart();
-      } catch (e) {
-        console.warn('[streams] restart failed for', streamName, e);
-      }
-      return;
-    }
-    if (player.video && player.video.paused) {
+    if (player.video.paused) {
       player.play();
-    } else if (player.video) {
+    } else {
       player.video.pause();
-    }
-  }
-
-  stopStream(streamName: string, event: Event): void {
-    event.stopPropagation();
-    const player = this.playerFor(streamName);
-    if (!player) {
-      return;
-    }
-    this.stoppedStreams.add(streamName);
-    this.offlineStrikes.delete(streamName);
-    this.frameStates.delete(streamName);
-    try {
-      player.stop();
-    } catch (e) {
-      console.warn('[streams] stop failed for', streamName, e);
     }
   }
 
@@ -753,31 +726,6 @@ export class AppComponent implements AfterViewInit, OnDestroy {
     };
     this.bindControlAction(playBtn, playAction);
     controls.appendChild(playBtn);
-
-    const stopBtn = document.createElement('button');
-    stopBtn.className = 'expanded-btn';
-    stopBtn.type = 'button';
-    stopBtn.title = 'Parar';
-    stopBtn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12"/></svg>';
-    this.bindControlAction(stopBtn, () => {
-      const target = player;
-      if (!target) {
-        return;
-      }
-      if (this.isStopped(streamName)) {
-        this.stoppedStreams.delete(streamName);
-        this.offlineStrikes.delete(streamName);
-        this.frameStates.delete(streamName);
-        try {
-          target.restart();
-        } catch (err) {
-          console.warn('[streams] restart failed for', streamName, err);
-        }
-      } else {
-        this.stopStream(streamName, new Event('stop'));
-      }
-    });
-    controls.appendChild(stopBtn);
 
     const muteBtn = document.createElement('button');
     muteBtn.className = 'expanded-btn';
