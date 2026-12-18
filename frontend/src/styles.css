@@ -200,13 +200,10 @@ input.filter-hour {
 /* Expanded buttons keep their original 34px look on every device: the fix for
    touch was the separate bar, not changing the button appearance. */
 
-/* Em telas touch os controles do player expandido ficam ocultos: nao eram
-   confiaveis (play/pause, stop e mute nao respondiam de forma consistente). */
-@media (hover: none) {
-  .expanded-view .expanded-controls {
-    display: none;
-  }
-}
+/* Em telas touch os controles do player expandido permanecem visiveis: o
+   problema anterior (botoes nao respondiam) era cache de bundle antigo no PWA,
+   nao o CSS. */
+
 
 .expanded-view .expanded-btn svg {
   display: block;
