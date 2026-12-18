@@ -496,16 +496,15 @@
 }
 
 /* Em touch nao existe hover: o primeiro toque so aplicaria o :hover e os
-   controles continuariam escondidos. Mostra-se apenas o botao de expandir
-   (util no touch); os controles de play/pause/stop ficam ocultos no mobile
-   (nao funcionavam de forma confiavel em telas touch). */
+   controles continuariam escondidos. Mostra-los em qualquer largura (inclui
+   paisagem e tablets), nao apenas em telas ate 640px. */
 @media (hover: none) {
   .camera-tile .tile-maximize {
     display: flex;
   }
 
   .camera-tile .tile-controls {
-    display: none;
+    display: flex;
   }
 
   .camera-tile:active {
