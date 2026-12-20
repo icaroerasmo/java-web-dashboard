@@ -117,10 +117,10 @@
       <button class="lightbox-close" (click)="closeLightbox()" aria-label="Fechar">&times;</button>
 
       @if (hasPrevLightbox()) {
-        <button class="lightbox-nav lightbox-prev" (click)="prevLightbox()" aria-label="Anterior">&#10094;</button>
+        <button class="lightbox-nav lightbox-prev" (click)="prevLightbox(); $event.stopPropagation()" aria-label="Anterior">&#10094;</button>
       }
       @if (hasNextLightbox()) {
-        <button class="lightbox-nav lightbox-next" (click)="nextLightbox()" aria-label="Próxima">&#10095;</button>
+        <button class="lightbox-nav lightbox-next" (click)="nextLightbox(); $event.stopPropagation()" aria-label="Próxima">&#10095;</button>
       }
 
       <div class="lightbox-content" (click)="$event.stopPropagation()">

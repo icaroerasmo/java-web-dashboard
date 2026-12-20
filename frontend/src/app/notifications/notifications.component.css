@@ -556,13 +556,13 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  max-width: 90vw;
-  max-height: 78vh;
+  max-width: 94vw;
+  max-height: 84vh;
 }
 
 .lightbox-media {
-  max-width: 90vw;
-  max-height: 78vh;
+  max-width: 94vw;
+  max-height: 84vh;
   width: auto;
   height: auto;
   object-fit: contain;
