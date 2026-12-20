@@ -16,7 +16,7 @@ export class NotificationsComponent implements OnChanges {
   @Input() open = false;
   @Output() close = new EventEmitter<void>();
 
-  tab: 'notifications' | 'logs' = 'notifications';
+  tab: 'notifications' | 'gallery' | 'logs' = 'notifications';
   all: NotificationSummary[] = [];
   kinds: string[] = [];
   selectedKind = 'all';
@@ -29,6 +29,7 @@ export class NotificationsComponent implements OnChanges {
   loadingLogId: string | null = null;
   loadingMore = false;
   hasMore = false;
+  lightboxIndex: number | null = null;
   private nextCursor: string | null = null;
   private readonly pageSize = 100;
   private logContents = new Map<string, string>();
@@ -49,11 +50,12 @@ export class NotificationsComponent implements OnChanges {
     }
   }
 
-  selectTab(tab: 'notifications' | 'logs'): void {
+  selectTab(tab: 'notifications' | 'gallery' | 'logs'): void {
     if (this.tab === tab) {
       return;
     }
     this.tab = tab;
+    this.lightboxIndex = null;
     this.resetAndLoad();
   }
 
@@ -63,6 +65,11 @@ export class NotificationsComponent implements OnChanges {
 
   onFilterChange(): void {
     this.resetAndLoad();
+  }
+
+  /** A galeria é um subconjunto das notificações (só detecções). */
+  private typeParam(): 'notifications' | 'logs' {
+    return this.tab === 'logs' ? 'logs' : 'notifications';
   }
 
   private kindParam(): string | undefined {
@@ -90,7 +97,7 @@ export class NotificationsComponent implements OnChanges {
 
   private loadHistory(): void {
     this.notificationService
-      .getNotifications(this.tab, this.pageSize, undefined, this.searchText || undefined,
+      .getNotifications(this.typeParam(), this.pageSize, undefined, this.searchText || undefined,
         this.kindParam(), this.dateParam(), this.hourParam())
       .subscribe({
         next: (page) => {
@@ -110,7 +117,7 @@ export class NotificationsComponent implements OnChanges {
     }
     this.loadingMore = true;
     this.notificationService
-      .getNotifications(this.tab, this.pageSize, this.nextCursor, this.searchText || undefined,
+      .getNotifications(this.typeParam(), this.pageSize, this.nextCursor, this.searchText || undefined,
         this.kindParam(), this.dateParam(), this.hourParam())
       .subscribe({
         next: (page) => {
@@ -174,6 +181,55 @@ export class NotificationsComponent implements OnChanges {
 
   filteredLogs(): NotificationSummary[] {
     return this.all;
+  }
+
+  /** Uma notificação é de detecção quando veio do object-detection com foto ou gif. */
+  isDetection(n: NotificationSummary): boolean {
+    return n.sender === 'object-detection' && (n.mediaType === 'PHOTO' || n.mediaType === 'ANIMATION');
+  }
+
+  /** Lista de detecções (foto/gif) para a galeria, na ordem em que vieram. */
+  detections(): NotificationSummary[] {
+    return this.all.filter((n) => this.isDetection(n));
+  }
+
+  openLightbox(index: number): void {
+    this.lightboxIndex = index;
+  }
+
+  closeLightbox(): void {
+    this.lightboxIndex = null;
+  }
+
+  lightboxItem(): NotificationSummary | null {
+    if (this.lightboxIndex === null) {
+      return null;
+    }
+    const list = this.detections();
+    return list[this.lightboxIndex] ?? null;
+  }
+
+  hasPrevLightbox(): boolean {
+    return this.lightboxIndex !== null && this.lightboxIndex > 0;
+  }
+
+  hasNextLightbox(): boolean {
+    if (this.lightboxIndex === null) {
+      return false;
+    }
+    return this.lightboxIndex < this.detections().length - 1;
+  }
+
+  prevLightbox(): void {
+    if (this.hasPrevLightbox() && this.lightboxIndex !== null) {
+      this.lightboxIndex -= 1;
+    }
+  }
+
+  nextLightbox(): void {
+    if (this.hasNextLightbox() && this.lightboxIndex !== null) {
+      this.lightboxIndex += 1;
+    }
   }
 
   mediaUrl(n: NotificationSummary): string | null {

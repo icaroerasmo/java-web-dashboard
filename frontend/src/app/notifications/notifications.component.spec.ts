@@ -105,4 +105,47 @@ describe('NotificationsComponent', () => {
     expect(component.sizeLabel({ ...summary('n1', 1000), size: 0 })).toBe('');
     expect(component.sizeLabel({ ...summary('n1', 1000), size: null })).toBe('');
   });
+
+  it('isDetection aceita só foto/gif do object-detection', () => {
+    expect(component.isDetection({ ...summary('n1', 1000), sender: 'object-detection', mediaType: 'PHOTO' })).toBeTrue();
+    expect(component.isDetection({ ...summary('n2', 1000), sender: 'object-detection', mediaType: 'ANIMATION' })).toBeTrue();
+    expect(component.isDetection({ ...summary('n3', 1000), sender: 'object-detection', mediaType: 'DOCUMENT' })).toBeFalse();
+    expect(component.isDetection({ ...summary('n4', 1000), sender: 'recorder', mediaType: 'PHOTO' })).toBeFalse();
+    expect(component.isDetection({ ...summary('n5', 1000), sender: 'live-transmission', mediaType: 'PHOTO' })).toBeFalse();
+  });
+
+  it('detections filtra apenas as notificações de detecção', () => {
+    component.all = [
+      { ...summary('n1', 1000), sender: 'object-detection', mediaType: 'PHOTO' },
+      { ...summary('n2', 1000), sender: 'recorder', mediaType: 'DOCUMENT' },
+      { ...summary('n3', 1000), sender: 'object-detection', mediaType: 'ANIMATION' }
+    ];
+    expect(component.detections().map((n) => n.id)).toEqual(['n1', 'n3']);
+  });
+
+  it('lightbox navega entre detecções com prev/next e respeita as bordas', () => {
+    component.all = [
+      { ...summary('n1', 1000), sender: 'object-detection', mediaType: 'PHOTO' },
+      { ...summary('n2', 1000), sender: 'object-detection', mediaType: 'PHOTO' },
+      { ...summary('n3', 1000), sender: 'object-detection', mediaType: 'ANIMATION' }
+    ];
+
+    component.openLightbox(0);
+    expect(component.lightboxItem()?.id).toBe('n1');
+    expect(component.hasPrevLightbox()).toBeFalse();
+    expect(component.hasNextLightbox()).toBeTrue();
+
+    component.nextLightbox();
+    expect(component.lightboxItem()?.id).toBe('n2');
+
+    component.nextLightbox();
+    expect(component.lightboxItem()?.id).toBe('n3');
+    expect(component.hasNextLightbox()).toBeFalse();
+
+    component.prevLightbox();
+    expect(component.lightboxItem()?.id).toBe('n2');
+
+    component.closeLightbox();
+    expect(component.lightboxItem()).toBeNull();
+  });
 });
