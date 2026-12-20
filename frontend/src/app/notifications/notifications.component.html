@@ -5,6 +5,7 @@
 
       <div class="tabs-row">
         <button class="tab-btn" [class.active]="tab === 'notifications'" (click)="selectTab('notifications')">Notificações</button>
+        <button class="tab-btn" [class.active]="tab === 'gallery'" (click)="selectTab('gallery')">Galeria</button>
         <button class="tab-btn" [class.active]="tab === 'logs'" (click)="selectTab('logs')">Logs</button>
       </div>
 
@@ -69,6 +70,33 @@
             <div class="loading-more">Carregando mais…</div>
           }
         </div>
+      } @else if (tab === 'gallery') {
+        <div class="content" (scroll)="onScroll($event)">
+          @if (detections().length === 0) {
+            <div class="empty">Sem detecções</div>
+          }
+          <div class="gallery-grid">
+            @for (n of detections(); track n.id; let i = $index) {
+              <button class="gallery-item" (click)="openLightbox(i)" [attr.aria-label]="'Abrir detecção ' + timeOf(n)">
+                @if (n.mediaType === 'ANIMATION') {
+                  <video [src]="mediaUrl(n)" muted playsinline preload="metadata" class="gallery-thumb"></video>
+                  <span class="gallery-gif-badge">GIF</span>
+                } @else {
+                  <img [src]="mediaUrl(n)" loading="lazy" class="gallery-thumb" alt="" />
+                }
+                <span class="gallery-caption">
+                  <span class="gallery-time">{{ timeOf(n) }}</span>
+                  @if (n.personNames && n.personNames.length > 0) {
+                    <span class="gallery-person">{{ n.personNames.join(', ') }}</span>
+                  }
+                </span>
+              </button>
+            }
+          </div>
+          @if (loadingMore) {
+            <div class="loading-more">Carregando mais…</div>
+          }
+        </div>
       } @else {
         <div class="content" (scroll)="onScroll($event)">
           <div class="log-list">
@@ -111,4 +139,38 @@
       }
     </div>
   </div>
+
+  @if (lightboxItem(); as item) {
+    <div class="lightbox-backdrop" (click)="closeLightbox()">
+      <button class="lightbox-close" (click)="closeLightbox()" aria-label="Fechar">&times;</button>
+
+      @if (hasPrevLightbox()) {
+        <button class="lightbox-nav lightbox-prev" (click)="prevLightbox()" aria-label="Anterior">&#10094;</button>
+      }
+      @if (hasNextLightbox()) {
+        <button class="lightbox-nav lightbox-next" (click)="nextLightbox()" aria-label="Próxima">&#10095;</button>
+      }
+
+      <div class="lightbox-content" (click)="$event.stopPropagation()">
+        <div class="lightbox-media-frame">
+          @if (item.mediaType === 'ANIMATION') {
+            <video [src]="mediaUrl(item)" controls autoplay muted loop playsinline class="lightbox-media"></video>
+          } @else {
+            <img [src]="mediaUrl(item)" class="lightbox-media" alt="" />
+          }
+        </div>
+        <div class="lightbox-caption">
+          <span class="lightbox-time">{{ timeOf(item) }}</span>
+          @if (item.personNames && item.personNames.length > 0) {
+            <span class="lightbox-people">
+              <span class="lightbox-people-label">Identificado:</span>
+              <span class="lightbox-people-names">{{ item.personNames.join(', ') }}</span>
+            </span>
+          } @else {
+            <span class="lightbox-not-identified">Não identificado</span>
+          }
+        </div>
+      </div>
+    </div>
+  }
 }
