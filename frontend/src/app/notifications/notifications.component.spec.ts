@@ -148,4 +148,18 @@ describe('NotificationsComponent', () => {
     component.closeLightbox();
     expect(component.lightboxItem()).toBeNull();
   });
+
+  it('openLightboxForNotification abre no índice da detecção correta', () => {
+    component.all = [
+      { ...summary('n1', 1000), sender: 'object-detection', mediaType: 'PHOTO' },
+      { ...summary('n2', 1000), sender: 'recorder', mediaType: 'DOCUMENT' },
+      { ...summary('n3', 1000), sender: 'object-detection', mediaType: 'ANIMATION' }
+    ];
+
+    component.openLightboxForNotification({ ...summary('n3', 1000), sender: 'object-detection', mediaType: 'ANIMATION' });
+
+    // n3 é a 2ª detecção (índice 1), pois n2 (DOCUMENT) é ignorada.
+    expect(component.lightboxIndex).toBe(1);
+    expect(component.lightboxItem()?.id).toBe('n3');
+  });
 });

@@ -5,7 +5,6 @@
 
       <div class="tabs-row">
         <button class="tab-btn" [class.active]="tab === 'notifications'" (click)="selectTab('notifications')">Notificações</button>
-        <button class="tab-btn" [class.active]="tab === 'gallery'" (click)="selectTab('gallery')">Galeria</button>
         <button class="tab-btn" [class.active]="tab === 'logs'" (click)="selectTab('logs')">Logs</button>
       </div>
 
@@ -46,9 +45,9 @@
                       <div class="media-loading"><span class="media-spinner"></span></div>
                     }
                     @if (n.mediaType === 'ANIMATION') {
-                      <video [src]="mediaUrl(n)" controls autoplay muted loop playsinline class="expanded-video" [class.hidden]="isMediaLoading(n)" (loadeddata)="onMediaLoaded(n.id)" (error)="onMediaLoaded(n.id)"></video>
+                      <video [src]="mediaUrl(n)" autoplay muted loop playsinline class="expanded-video" [class.hidden]="isMediaLoading(n)" (click)="openLightboxForNotification(n)" (loadeddata)="onMediaLoaded(n.id)" (error)="onMediaLoaded(n.id)"></video>
                     } @else {
-                      <img [src]="mediaUrl(n)" class="expanded-img" [class.hidden]="isMediaLoading(n)" alt="" (load)="onMediaLoaded(n.id)" (error)="onMediaLoaded(n.id)" />
+                      <img [src]="mediaUrl(n)" class="expanded-img" [class.hidden]="isMediaLoading(n)" alt="" (click)="openLightboxForNotification(n)" (load)="onMediaLoaded(n.id)" (error)="onMediaLoaded(n.id)" />
                     }
                   </div>
                   @if (n.personNames && n.personNames.length > 0) {
@@ -66,33 +65,6 @@
           @if (all.length === 0) {
             <div class="empty">Sem notificações</div>
           }
-          @if (loadingMore) {
-            <div class="loading-more">Carregando mais…</div>
-          }
-        </div>
-      } @else if (tab === 'gallery') {
-        <div class="content" (scroll)="onScroll($event)">
-          @if (detections().length === 0) {
-            <div class="empty">Sem detecções</div>
-          }
-          <div class="gallery-grid">
-            @for (n of detections(); track n.id; let i = $index) {
-              <button class="gallery-item" (click)="openLightbox(i)" [attr.aria-label]="'Abrir detecção ' + timeOf(n)">
-                @if (n.mediaType === 'ANIMATION') {
-                  <video [src]="mediaUrl(n)" muted playsinline preload="metadata" class="gallery-thumb"></video>
-                  <span class="gallery-gif-badge">GIF</span>
-                } @else {
-                  <img [src]="mediaUrl(n)" loading="lazy" class="gallery-thumb" alt="" />
-                }
-                <span class="gallery-caption">
-                  <span class="gallery-time">{{ timeOf(n) }}</span>
-                  @if (n.personNames && n.personNames.length > 0) {
-                    <span class="gallery-person">{{ n.personNames.join(', ') }}</span>
-                  }
-                </span>
-              </button>
-            }
-          </div>
           @if (loadingMore) {
             <div class="loading-more">Carregando mais…</div>
           }
