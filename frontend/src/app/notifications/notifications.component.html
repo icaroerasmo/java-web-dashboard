@@ -133,6 +133,9 @@
         </div>
         <div class="lightbox-caption">
           <span class="lightbox-time">{{ timeOf(item) }}</span>
+          @if (loadingMore && lightboxIndex === detections().length - 1) {
+            <span class="lightbox-time">Carregando…</span>
+          }
           @if (item.personNames && item.personNames.length > 0) {
             <span class="lightbox-people">
               <span class="lightbox-people-label">Identificado:</span>

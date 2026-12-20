@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { NotificationsComponent } from './notifications.component';
-import { NotificationService, NotificationSummary } from '../services/notification.service';
+import { NotificationService, NotificationSummary, NotificationPage } from '../services/notification.service';
 import { NotificationWebSocketService } from '../services/notification-websocket.service';
 
 describe('NotificationsComponent', () => {
@@ -20,6 +20,10 @@ describe('NotificationsComponent', () => {
 
   function page(items: NotificationSummary[], nextCursor: string | null = null, hasMore = false) {
     return { items, nextCursor, hasMore };
+  }
+
+  function detection(id: string, timestamp: number): NotificationSummary {
+    return { ...summary(id, timestamp), sender: 'object-detection', mediaType: 'PHOTO' };
   }
 
   beforeEach(async () => {
@@ -161,5 +165,96 @@ describe('NotificationsComponent', () => {
     // n3 é a 2ª detecção (índice 1), pois n2 (DOCUMENT) é ignorada.
     expect(component.lightboxIndex).toBe(1);
     expect(component.lightboxItem()?.id).toBe('n3');
+  });
+
+  it('nextLightbox na última detecção carregada busca a próxima página', () => {
+    component.all = [detection('d1', 3000), detection('d2', 2000), summary('log1', 1500)];
+    (component as any).nextCursor = 'cur1';
+    component.hasMore = true;
+    notificationService.getNotifications.and.returnValue(
+      of(page([summary('log2', 1000), detection('d3', 500)], 'cur2', true)));
+    component.openLightbox(1);
+
+    expect(component.hasNextLightbox()).toBeTrue();
+
+    component.nextLightbox();
+
+    expect(notificationService.getNotifications).toHaveBeenCalledWith('notifications', 100, 'cur1', undefined, undefined, undefined, undefined);
+    expect(component.lightboxIndex).toBe(2);
+    expect(component.lightboxItem()?.id).toBe('d3');
+    expect(component.hasMore).toBeTrue();
+  });
+
+  it('nextLightbox continua buscando quando a página não tem detecção', () => {
+    component.all = [detection('d1', 3000)];
+    (component as any).nextCursor = 'cur1';
+    component.hasMore = true;
+    notificationService.getNotifications.and.returnValues(
+      of(page([summary('log1', 2000)], 'cur2', true)),
+      of(page([detection('d2', 1000)], 'cur3', false)));
+    component.openLightbox(0);
+
+    component.nextLightbox();
+
+    expect(notificationService.getNotifications).toHaveBeenCalledTimes(2);
+    expect(notificationService.getNotifications.calls.first().args)
+      .toEqual(['notifications', 100, 'cur1', undefined, undefined, undefined, undefined]);
+    expect(notificationService.getNotifications.calls.mostRecent().args)
+      .toEqual(['notifications', 100, 'cur2', undefined, undefined, undefined, undefined]);
+    expect(component.lightboxItem()?.id).toBe('d2');
+    expect(component.hasMore).toBeFalse();
+  });
+
+  it('nextLightbox na borda sem próxima página não chama o serviço', () => {
+    component.all = [detection('d1', 1000)];
+    component.hasMore = false;
+    (component as any).nextCursor = null;
+    component.openLightbox(0);
+
+    expect(component.hasNextLightbox()).toBeFalse();
+
+    component.nextLightbox();
+
+    expect(notificationService.getNotifications).not.toHaveBeenCalled();
+    expect(component.lightboxItem()?.id).toBe('d1');
+  });
+
+  it('hasNextLightbox permanece true na última detecção quando há próxima página', () => {
+    component.all = [detection('d1', 2000), detection('d2', 1000)];
+    (component as any).nextCursor = 'cur1';
+    component.hasMore = true;
+    component.openLightbox(1);
+
+    expect(component.hasNextLightbox()).toBeTrue();
+
+    component.hasMore = false;
+    expect(component.hasNextLightbox()).toBeFalse();
+  });
+
+  it('prevLightbox no índice 0 não chama o serviço', () => {
+    component.all = [detection('d1', 2000), detection('d2', 1000)];
+    (component as any).nextCursor = 'cur1';
+    component.hasMore = true;
+    component.openLightbox(0);
+
+    component.prevLightbox();
+
+    expect(notificationService.getNotifications).not.toHaveBeenCalled();
+    expect(component.lightboxIndex).toBe(0);
+  });
+
+  it('nextLightbox mantém a detecção atual quando o WebSocket insere no topo durante o carregamento', () => {
+    const pending = new Subject<NotificationPage>();
+    component.all = [detection('d1', 3000), detection('d2', 2000)];
+    (component as any).nextCursor = 'cur1';
+    component.hasMore = true;
+    notificationService.getNotifications.and.returnValue(pending);
+    component.openLightbox(1);
+
+    component.nextLightbox();
+    component.all.unshift(detection('d0', 4000));
+    pending.next(page([detection('d3', 1000)], 'cur2', false));
+
+    expect(component.lightboxItem()?.id).toBe('d3');
   });
 });

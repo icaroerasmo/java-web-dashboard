@@ -110,9 +110,13 @@ export class NotificationsComponent implements OnChanges {
     if (this.loadingMore || !this.hasMore || !this.nextCursor) {
       return;
     }
+    this.fetchNextPage();
+  }
+
+  private fetchNextPage(onLoaded?: () => void): void {
     this.loadingMore = true;
     this.notificationService
-      .getNotifications(this.tab, this.pageSize, this.nextCursor, this.searchText || undefined,
+      .getNotifications(this.tab, this.pageSize, this.nextCursor ?? undefined, this.searchText || undefined,
         this.kindParam(), this.dateParam(), this.hourParam())
       .subscribe({
         next: (page) => {
@@ -122,6 +126,9 @@ export class NotificationsComponent implements OnChanges {
           this.nextCursor = page.nextCursor;
           this.hasMore = page.hasMore;
           this.loadingMore = false;
+          if (onLoaded) {
+            onLoaded();
+          }
         },
         error: () => {
           this.loadingMore = false;
@@ -221,7 +228,10 @@ export class NotificationsComponent implements OnChanges {
     if (this.lightboxIndex === null) {
       return false;
     }
-    return this.lightboxIndex < this.detections().length - 1;
+    if (this.lightboxIndex < this.detections().length - 1) {
+      return true;
+    }
+    return this.hasMore && !!this.nextCursor;
   }
 
   prevLightbox(): void {
@@ -231,9 +241,42 @@ export class NotificationsComponent implements OnChanges {
   }
 
   nextLightbox(): void {
-    if (this.hasNextLightbox() && this.lightboxIndex !== null) {
-      this.lightboxIndex += 1;
+    if (this.lightboxIndex === null) {
+      return;
     }
+    if (this.lightboxIndex < this.detections().length - 1) {
+      this.lightboxIndex += 1;
+      return;
+    }
+    this.loadNextDetectionForGallery();
+  }
+
+  /** Na última detecção carregada, busca a próxima página até achar uma detecção ou esgotar as páginas. */
+  private loadNextDetectionForGallery(): void {
+    if (this.lightboxIndex === null || this.loadingMore || !this.hasMore || !this.nextCursor) {
+      return;
+    }
+    const current = this.detections()[this.lightboxIndex];
+    if (!current) {
+      return;
+    }
+    this.fetchNextPage(() => {
+      if (this.lightboxIndex === null) {
+        return;
+      }
+      const index = this.detections().findIndex((d) => d.id === current.id);
+      if (index < 0) {
+        return;
+      }
+      this.lightboxIndex = index;
+      if (index < this.detections().length - 1) {
+        this.lightboxIndex = index + 1;
+        return;
+      }
+      if (this.hasMore && this.nextCursor) {
+        this.loadNextDetectionForGallery();
+      }
+    });
   }
 
   mediaUrl(n: NotificationSummary): string | null {
