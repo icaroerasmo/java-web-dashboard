@@ -16,7 +16,7 @@ export class NotificationsComponent implements OnChanges {
   @Input() open = false;
   @Output() close = new EventEmitter<void>();
 
-  tab: 'notifications' | 'gallery' | 'logs' = 'notifications';
+  tab: 'notifications' | 'logs' = 'notifications';
   all: NotificationSummary[] = [];
   kinds: string[] = [];
   selectedKind = 'all';
@@ -50,7 +50,7 @@ export class NotificationsComponent implements OnChanges {
     }
   }
 
-  selectTab(tab: 'notifications' | 'gallery' | 'logs'): void {
+  selectTab(tab: 'notifications' | 'logs'): void {
     if (this.tab === tab) {
       return;
     }
@@ -65,11 +65,6 @@ export class NotificationsComponent implements OnChanges {
 
   onFilterChange(): void {
     this.resetAndLoad();
-  }
-
-  /** A galeria é um subconjunto das notificações (só detecções). */
-  private typeParam(): 'notifications' | 'logs' {
-    return this.tab === 'logs' ? 'logs' : 'notifications';
   }
 
   private kindParam(): string | undefined {
@@ -97,7 +92,7 @@ export class NotificationsComponent implements OnChanges {
 
   private loadHistory(): void {
     this.notificationService
-      .getNotifications(this.typeParam(), this.pageSize, undefined, this.searchText || undefined,
+      .getNotifications(this.tab, this.pageSize, undefined, this.searchText || undefined,
         this.kindParam(), this.dateParam(), this.hourParam())
       .subscribe({
         next: (page) => {
@@ -117,7 +112,7 @@ export class NotificationsComponent implements OnChanges {
     }
     this.loadingMore = true;
     this.notificationService
-      .getNotifications(this.typeParam(), this.pageSize, this.nextCursor, this.searchText || undefined,
+      .getNotifications(this.tab, this.pageSize, this.nextCursor, this.searchText || undefined,
         this.kindParam(), this.dateParam(), this.hourParam())
       .subscribe({
         next: (page) => {
@@ -195,6 +190,15 @@ export class NotificationsComponent implements OnChanges {
 
   openLightbox(index: number): void {
     this.lightboxIndex = index;
+  }
+
+  /** Abre o lightbox na detecção correspondente a esta notificação. */
+  openLightboxForNotification(n: NotificationSummary): void {
+    const list = this.detections();
+    const index = list.findIndex((d) => d.id === n.id);
+    if (index >= 0) {
+      this.lightboxIndex = index;
+    }
   }
 
   closeLightbox(): void {
