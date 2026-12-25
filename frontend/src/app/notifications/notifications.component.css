@@ -553,11 +553,31 @@
 }
 
 .lightbox-media-frame {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
+  min-width: 120px;
+  min-height: 120px;
   max-width: 94vw;
   max-height: 84vh;
+}
+
+.lightbox-media-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lightbox-spinner {
+  width: 36px;
+  height: 36px;
+  border: 3px solid var(--border-strong);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: notif-spin 0.8s linear infinite;
 }
 
 .lightbox-media {
@@ -568,6 +588,10 @@
   object-fit: contain;
   border-radius: 8px;
   background: #000;
+}
+
+.lightbox-media-frame .hidden {
+  display: none;
 }
 
 .lightbox-caption {

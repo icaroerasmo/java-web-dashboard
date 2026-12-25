@@ -29,7 +29,9 @@ export class NotificationsComponent implements OnChanges {
   loadingLogId: string | null = null;
   loadingMore = false;
   hasMore = false;
-  lightboxIndex: number | null = null;
+  lightboxId: string | null = null;
+  lightboxGallery: NotificationSummary[] = [];
+  lightboxMediaLoading = false;
   private nextCursor: string | null = null;
   private readonly pageSize = 100;
   private logContents = new Map<string, string>();
@@ -55,7 +57,7 @@ export class NotificationsComponent implements OnChanges {
       return;
     }
     this.tab = tab;
-    this.lightboxIndex = null;
+    this.closeLightbox();
     this.resetAndLoad();
   }
 
@@ -83,6 +85,7 @@ export class NotificationsComponent implements OnChanges {
   }
 
   private resetAndLoad(): void {
+    this.closeLightbox();
     this.all = [];
     this.nextCursor = null;
     this.hasMore = true;
@@ -123,6 +126,10 @@ export class NotificationsComponent implements OnChanges {
           const existing = new Set(this.all.map((n) => n.id));
           const fresh = page.items.filter((n) => !existing.has(n.id));
           this.all.push(...fresh);
+          if (this.lightboxId !== null) {
+            const known = new Set(this.lightboxGallery.map((n) => n.id));
+            this.lightboxGallery.push(...fresh.filter((n) => this.isGalleryItem(n) && !known.has(n.id)));
+          }
           this.nextCursor = page.nextCursor;
           this.hasMore = page.hasMore;
           this.loadingMore = false;
@@ -195,57 +202,104 @@ export class NotificationsComponent implements OnChanges {
     return this.all.filter((n) => this.isDetection(n));
   }
 
-  openLightbox(index: number): void {
-    this.lightboxIndex = index;
+  /** Qualquer notificação com foto ou animação pode ser exibida no lightbox. */
+  private isGalleryItem(n: NotificationSummary): boolean {
+    return this.isMedia(n) && !!n.fileId;
   }
 
-  /** Abre o lightbox na detecção correspondente a esta notificação. */
-  openLightboxForNotification(n: NotificationSummary): void {
-    const list = this.detections();
-    const index = list.findIndex((d) => d.id === n.id);
-    if (index >= 0) {
-      this.lightboxIndex = index;
+  private galleryFromList(): NotificationSummary[] {
+    return this.all.filter((n) => this.isGalleryItem(n));
+  }
+
+  /** Índice mantido para compatibilidade, derivado do id atual na galeria aberta. */
+  get lightboxIndex(): number | null {
+    if (this.lightboxId === null) {
+      return null;
     }
+    const index = this.lightboxGallery.findIndex((n) => n.id === this.lightboxId);
+    return index >= 0 ? index : null;
+  }
+
+  set lightboxIndex(value: number | null) {
+    if (value === null) {
+      this.closeLightbox();
+    } else {
+      this.openLightbox(value);
+    }
+  }
+
+  private showLightboxItem(item: NotificationSummary): void {
+    this.lightboxId = item.id;
+    this.lightboxMediaLoading = this.isGalleryItem(item);
+  }
+
+  openLightbox(index: number): void {
+    const list = this.galleryFromList();
+    const item = list[index];
+    if (item) {
+      this.lightboxGallery = [...list];
+      this.showLightboxItem(item);
+    }
+  }
+
+  /** Abre o lightbox na notificação clicada, preservando a ordem do momento da abertura. */
+  openLightboxForNotification(n: NotificationSummary): void {
+    const list = this.galleryFromList();
+    if (!list.some((d) => d.id === n.id)) {
+      const position = this.all.findIndex((d) => d.id === n.id);
+      if (position >= 0) {
+        list.splice(position, 0, n);
+      } else {
+        list.unshift(n);
+      }
+    }
+    this.lightboxGallery = list;
+    this.showLightboxItem(n);
   }
 
   closeLightbox(): void {
-    this.lightboxIndex = null;
+    this.lightboxId = null;
+    this.lightboxGallery = [];
+    this.lightboxMediaLoading = false;
   }
 
   lightboxItem(): NotificationSummary | null {
-    if (this.lightboxIndex === null) {
+    if (this.lightboxId === null) {
       return null;
     }
-    const list = this.detections();
-    return list[this.lightboxIndex] ?? null;
+    return this.lightboxGallery.find((n) => n.id === this.lightboxId) ?? null;
   }
 
   hasPrevLightbox(): boolean {
-    return this.lightboxIndex !== null && this.lightboxIndex > 0;
+    const index = this.lightboxIndex;
+    return index !== null && index > 0;
   }
 
   hasNextLightbox(): boolean {
-    if (this.lightboxIndex === null) {
+    const index = this.lightboxIndex;
+    if (index === null) {
       return false;
     }
-    if (this.lightboxIndex < this.detections().length - 1) {
+    if (index < this.lightboxGallery.length - 1) {
       return true;
     }
     return this.hasMore && !!this.nextCursor;
   }
 
   prevLightbox(): void {
-    if (this.hasPrevLightbox() && this.lightboxIndex !== null) {
-      this.lightboxIndex -= 1;
+    const index = this.lightboxIndex;
+    if (index !== null && index > 0) {
+      this.showLightboxItem(this.lightboxGallery[index - 1]);
     }
   }
 
   nextLightbox(): void {
-    if (this.lightboxIndex === null) {
+    const index = this.lightboxIndex;
+    if (index === null) {
       return;
     }
-    if (this.lightboxIndex < this.detections().length - 1) {
-      this.lightboxIndex += 1;
+    if (index < this.lightboxGallery.length - 1) {
+      this.showLightboxItem(this.lightboxGallery[index + 1]);
       return;
     }
     this.loadNextDetectionForGallery();
@@ -253,30 +307,37 @@ export class NotificationsComponent implements OnChanges {
 
   /** Na última detecção carregada, busca a próxima página até achar uma detecção ou esgotar as páginas. */
   private loadNextDetectionForGallery(): void {
-    if (this.lightboxIndex === null || this.loadingMore || !this.hasMore || !this.nextCursor) {
+    if (this.lightboxId === null || this.loadingMore || !this.hasMore || !this.nextCursor) {
       return;
     }
-    const current = this.detections()[this.lightboxIndex];
-    if (!current) {
-      return;
-    }
+    const currentId = this.lightboxId;
     this.fetchNextPage(() => {
-      if (this.lightboxIndex === null) {
+      if (this.lightboxId !== currentId) {
         return;
       }
-      const index = this.detections().findIndex((d) => d.id === current.id);
+      const index = this.lightboxGallery.findIndex((n) => n.id === currentId);
       if (index < 0) {
         return;
       }
-      this.lightboxIndex = index;
-      if (index < this.detections().length - 1) {
-        this.lightboxIndex = index + 1;
+      if (index < this.lightboxGallery.length - 1) {
+        this.showLightboxItem(this.lightboxGallery[index + 1]);
         return;
       }
       if (this.hasMore && this.nextCursor) {
         this.loadNextDetectionForGallery();
       }
     });
+  }
+
+  onLightboxMediaLoaded(id: string): void {
+    if (this.lightboxId === id) {
+      this.lightboxMediaLoading = false;
+    }
+  }
+
+  isLightboxMediaLoading(): boolean {
+    const item = this.lightboxItem();
+    return !!item && this.isGalleryItem(item) && this.lightboxMediaLoading;
   }
 
   mediaUrl(n: NotificationSummary): string | null {
