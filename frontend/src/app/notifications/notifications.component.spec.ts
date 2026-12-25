@@ -257,4 +257,91 @@ describe('NotificationsComponent', () => {
 
     expect(component.lightboxItem()?.id).toBe('d3');
   });
+
+  it('openLightboxForNotification no meio da lista mostra o botão anterior mesmo com inserções em tempo real', () => {
+    component.all = [
+      detection('d1', 5000),
+      summary('log1', 4500),
+      detection('d2', 4000),
+      detection('d3', 3000),
+      detection('d4', 2000)
+    ];
+    const middle = component.all[3];
+
+    component.openLightboxForNotification(middle);
+
+    expect(component.lightboxItem()?.id).toBe('d3');
+    expect(component.lightboxIndex).toBe(2);
+    expect(component.hasPrevLightbox()).toBeTrue();
+    expect(component.hasNextLightbox()).toBeTrue();
+
+    // Novas notificações chegam pelo WebSocket e a galeria aberta não se desloca.
+    component.all.unshift(detection('live1', 6000));
+    expect(component.lightboxItem()?.id).toBe('d3');
+    expect(component.hasPrevLightbox()).toBeTrue();
+
+    component.prevLightbox();
+    expect(component.lightboxItem()?.id).toBe('d2');
+    component.prevLightbox();
+    expect(component.lightboxItem()?.id).toBe('d1');
+    expect(component.hasPrevLightbox()).toBeFalse();
+  });
+
+  it('lightbox mantém item e botão anterior mesmo quando a lista é recarregada em segundo plano', () => {
+    component.all = [detection('d1', 4000), detection('d2', 3000), detection('d3', 2000)];
+    component.openLightboxForNotification(component.all[1]);
+
+    expect(component.hasPrevLightbox()).toBeTrue();
+    component.all = [detection('other1', 9000)];
+
+    expect(component.lightboxItem()?.id).toBe('d2');
+    expect(component.hasPrevLightbox()).toBeTrue();
+    expect(component.hasNextLightbox()).toBeTrue();
+    component.prevLightbox();
+    expect(component.lightboxItem()?.id).toBe('d1');
+    component.nextLightbox();
+    expect(component.lightboxItem()?.id).toBe('d2');
+    component.nextLightbox();
+    expect(component.lightboxItem()?.id).toBe('d3');
+  });
+
+  it('nextLightbox com paginação adiciona as novas detecções à galeria aberta', () => {
+    component.all = [detection('d1', 3000), detection('d2', 2000)];
+    (component as any).nextCursor = 'cur1';
+    component.hasMore = true;
+    notificationService.getNotifications.and.returnValue(
+      of(page([summary('log1', 1500), detection('d3', 1000)], 'cur2', false)));
+    component.openLightbox(1);
+
+    component.nextLightbox();
+
+    expect(component.lightboxItem()?.id).toBe('d3');
+    expect(component.hasPrevLightbox()).toBeTrue();
+    expect(component.hasNextLightbox()).toBeFalse();
+    component.prevLightbox();
+    expect(component.lightboxItem()?.id).toBe('d2');
+  });
+
+  it('spinner do lightbox aparece na abertura e em cada transição até o carregamento da mídia', () => {
+    component.all = [detection('d1', 3000), detection('d2', 2000)];
+    component.openLightboxForNotification(component.all[1]);
+
+    expect(component.isLightboxMediaLoading()).toBeTrue();
+
+    component.onLightboxMediaLoaded('d2');
+    expect(component.isLightboxMediaLoading()).toBeFalse();
+
+    component.prevLightbox();
+    expect(component.lightboxItem()?.id).toBe('d1');
+    expect(component.isLightboxMediaLoading()).toBeTrue();
+
+    component.onLightboxMediaLoaded('d1');
+    expect(component.isLightboxMediaLoading()).toBeFalse();
+
+    component.nextLightbox();
+    expect(component.isLightboxMediaLoading()).toBeTrue();
+    // erro de carregamento também encerra o spinner
+    component.onLightboxMediaLoaded('d2');
+    expect(component.isLightboxMediaLoading()).toBeFalse();
+  });
 });

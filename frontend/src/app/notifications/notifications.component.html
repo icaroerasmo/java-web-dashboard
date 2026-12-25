@@ -125,15 +125,18 @@
 
       <div class="lightbox-content" (click)="$event.stopPropagation()">
         <div class="lightbox-media-frame">
+          @if (isLightboxMediaLoading()) {
+            <div class="lightbox-media-loading"><span class="lightbox-spinner"></span></div>
+          }
           @if (item.mediaType === 'ANIMATION') {
-            <video [src]="mediaUrl(item)" controls autoplay muted loop playsinline class="lightbox-media"></video>
+            <video [src]="mediaUrl(item)" controls autoplay muted loop playsinline class="lightbox-media" [class.hidden]="isLightboxMediaLoading()" (loadeddata)="onLightboxMediaLoaded(item.id)" (error)="onLightboxMediaLoaded(item.id)"></video>
           } @else {
-            <img [src]="mediaUrl(item)" class="lightbox-media" alt="" />
+            <img [src]="mediaUrl(item)" class="lightbox-media" [class.hidden]="isLightboxMediaLoading()" alt="" (load)="onLightboxMediaLoaded(item.id)" (error)="onLightboxMediaLoaded(item.id)" />
           }
         </div>
         <div class="lightbox-caption">
           <span class="lightbox-time">{{ timeOf(item) }}</span>
-          @if (loadingMore && lightboxIndex === detections().length - 1) {
+          @if (loadingMore && lightboxIndex === lightboxGallery.length - 1) {
             <span class="lightbox-time">Carregando…</span>
           }
           @if (item.personNames && item.personNames.length > 0) {
