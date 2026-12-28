@@ -9,11 +9,23 @@ import com.icaroerasmo.dashboard.dto.VideoRecord;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
+import org.springframework.http.MediaTypeFactory;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
+import java.io.FilterInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashMap;
@@ -39,6 +51,7 @@ public class RecordsService {
     private final String recorderBaseUrl;
     private final AtomicBoolean populating = new AtomicBoolean(false);
     private RestClient restClient;
+    private RestClient streamRestClient;
 
     public RecordsService(DashboardProperties properties,
                           EnvService envService,
@@ -55,6 +68,12 @@ public class RecordsService {
     @PostConstruct
     void init() {
         this.restClient = builder.build();
+        HttpClient httpClient = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(5))
+                .build();
+        this.streamRestClient = RestClient.builder()
+                .requestFactory(new JdkClientHttpRequestFactory(httpClient))
+                .build();
     }
 
     @Scheduled(fixedDelay = 15 * 60_000L, initialDelay = 60_000L)
@@ -376,21 +395,80 @@ public class RecordsService {
     }
 
     /**
-     * Streams a single recording from the recorder to the given output stream.
-     * The recorder serves local files directly (with Range support) or downloads
-     * them on the fly from Google Drive via rclone.
+     * Proxied recording stream as returned by the recorder: upstream status,
+     * relevant headers and the still open response body.
      */
-    public void streamFromRecorder(String filename, java.io.OutputStream outputStream) throws java.io.IOException {
+    public record RecordStream(
+            HttpStatus status,
+            MediaType mediaType,
+            long contentLength,
+            String contentRange,
+            String acceptRanges,
+            InputStream body
+    ) {}
+
+    /**
+     * Opens a single recording from the recorder without buffering it in memory.
+     * Uses a dedicated client (5s connect timeout, no read timeout) so slow
+     * real-time playback is not cut off by the global 30s read timeout, and
+     * forwards the optional {@code Range} header so the browser can seek within
+     * the recording. The caller owns the returned stream and must close it.
+     */
+    public RecordStream openRecordStream(String filename, String rangeHeader) throws IOException {
         String url = recorderBaseUrl + "/api/records/" + filename + "/stream";
-        restClient.get()
-                .uri(java.net.URI.create(url))
-                .exchange((request, response) -> {
-                    if (response.getStatusCode().isError()) {
-                        throw new java.io.IOException("Recorder returned " + response.getStatusCode());
-                    }
-                    response.getBody().transferTo(outputStream);
-                    return null;
-                });
+        try {
+            return streamRestClient.get()
+                    .uri(java.net.URI.create(url))
+                    .headers(headers -> {
+                        if (rangeHeader != null && !rangeHeader.isBlank()) {
+                            headers.set(HttpHeaders.RANGE, rangeHeader);
+                        }
+                    })
+                    .exchange((request, response) -> {
+                        try {
+                            HttpStatusCode statusCode = response.getStatusCode();
+                            if (statusCode.isError()) {
+                                throw new IOException("Recorder returned " + statusCode.value() + " for " + filename);
+                            }
+                            HttpStatus status = HttpStatus.resolve(statusCode.value());
+                            if (status == null) {
+                                throw new IOException("Recorder returned unsupported status " + statusCode.value());
+                            }
+                            HttpHeaders responseHeaders = response.getHeaders();
+                            InputStream body = new FilterInputStream(response.getBody()) {
+                                @Override
+                                public void close() throws IOException {
+                                    try {
+                                        super.close();
+                                    } finally {
+                                        response.close();
+                                    }
+                                }
+                            };
+                            return new RecordStream(status,
+                                    mediaTypeOf(responseHeaders.getContentType(), filename),
+                                    responseHeaders.getContentLength(),
+                                    responseHeaders.getFirst(HttpHeaders.CONTENT_RANGE),
+                                    responseHeaders.getFirst(HttpHeaders.ACCEPT_RANGES),
+                                    body);
+                        } catch (IOException | RuntimeException ex) {
+                            response.close();
+                            throw ex;
+                        }
+                    }, false);
+        } catch (RestClientException e) {
+            if (e.getCause() instanceof IOException cause) {
+                throw cause;
+            }
+            throw new IOException("Failed to open recorder stream for " + filename, e);
+        }
+    }
+
+    private static MediaType mediaTypeOf(MediaType upstream, String filename) {
+        if (upstream != null) {
+            return upstream;
+        }
+        return MediaTypeFactory.getMediaType(filename).orElse(MediaType.APPLICATION_OCTET_STREAM);
     }
 
     private static String encodeCursor(JsonNode sortArray) {
