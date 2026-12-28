@@ -427,10 +427,20 @@ public class RecordsService {
                     .exchange((request, response) -> {
                         try {
                             HttpStatusCode statusCode = response.getStatusCode();
+                            HttpStatus status = HttpStatus.resolve(statusCode.value());
                             if (statusCode.isError()) {
+                                if (status == HttpStatus.NOT_FOUND || status == HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE) {
+                                    HttpHeaders errorHeaders = response.getHeaders();
+                                    MediaType errorMediaType = mediaTypeOf(errorHeaders.getContentType(), filename);
+                                    long errorContentLength = errorHeaders.getContentLength();
+                                    String errorContentRange = errorHeaders.getFirst(HttpHeaders.CONTENT_RANGE);
+                                    String errorAcceptRanges = errorHeaders.getFirst(HttpHeaders.ACCEPT_RANGES);
+                                    response.close();
+                                    return new RecordStream(status, errorMediaType, errorContentLength,
+                                            errorContentRange, errorAcceptRanges, InputStream.nullInputStream());
+                                }
                                 throw new IOException("Recorder returned " + statusCode.value() + " for " + filename);
                             }
-                            HttpStatus status = HttpStatus.resolve(statusCode.value());
                             if (status == null) {
                                 throw new IOException("Recorder returned unsupported status " + statusCode.value());
                             }

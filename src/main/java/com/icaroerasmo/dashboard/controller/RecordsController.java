@@ -121,6 +121,9 @@ public class RecordsController {
         if (stream.contentRange() != null) {
             builder.header(HttpHeaders.CONTENT_RANGE, stream.contentRange());
         }
+        if (stream.status().isError()) {
+            return builder.build();
+        }
         if (stream.contentLength() >= 0) {
             builder.contentLength(stream.contentLength());
         }
