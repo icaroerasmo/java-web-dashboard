@@ -66,11 +66,9 @@ export class AppComponent implements AfterViewInit, OnDestroy {
   private expandedOfflineOverlay: HTMLElement | null = null;
   private pendingAttach = false;
   private offlineStrikes = new Map<string, number>();
-  private frameStates = new Map<string, { hash: string; count: number }>();
+  private frameStates = new Map<string, { time: number; stalled: number }>();
   private stoppedStreams = new Set<string>();
   private lastRecoveryAt = new Map<string, number>();
-  private frozenFrameCanvas: HTMLCanvasElement | null = null;
-  private frozenFrameCtx: CanvasRenderingContext2D | null = null;
   private frozenSeconds = 3;
   private gridObserver: ResizeObserver | null = null;
   private readonly RECOVER_INTERVAL_MS = 15000;
@@ -428,45 +426,19 @@ export class AppComponent implements AfterViewInit, OnDestroy {
       this.frameStates.delete(name);
       return;
     }
-    const hash = this.sampleFrameHash(video);
-    if (hash === null) {
-      this.frameStates.delete(name);
-      return;
-    }
+    // Uma cena realmente parada (ex.: garagem a noite) produz pixels identicos por
+    // varios segundos mesmo com o stream perfeitamente vivo. O sinal confiavel de
+    // congelamento e o relogio do video parado, nao o hash dos pixels — e funciona
+    // igual em Chrome e Firefox (sem depender de leitura de canvas acelerado por GPU).
+    const time = video.currentTime ?? 0;
     const state = this.frameStates.get(name);
-    if (state && state.hash === hash) {
-      state.count += 1;
+    if (state && Math.abs(time - state.time) < 0.01) {
+      state.stalled += 1;
       this.frameStates.set(name, state);
     } else {
-      this.frameStates.set(name, { hash, count: 1 });
+      this.frameStates.set(name, { time, stalled: 0 });
     }
     this.maybeRecover(name, player);
-  }
-
-  private sampleFrameHash(video: HTMLVideoElement): string | null {
-    try {
-      if (!this.frozenFrameCanvas) {
-        this.frozenFrameCanvas = document.createElement('canvas');
-        this.frozenFrameCanvas.width = 32;
-        this.frozenFrameCanvas.height = 18;
-        this.frozenFrameCtx = this.frozenFrameCanvas.getContext('2d');
-      }
-      const ctx = this.frozenFrameCtx;
-      if (!ctx) {
-        return null;
-      }
-      ctx.drawImage(video, 0, 0, 32, 18);
-      const data = ctx.getImageData(0, 0, 32, 18).data;
-      let a = 5381;
-      let b = 52711;
-      for (let i = 0; i < data.length; i += 16) {
-        a = ((a << 5) + a + data[i]) >>> 0;
-        b = ((b << 5) + b + data[i + 1]) >>> 0;
-      }
-      return `${a.toString(36)}-${b.toString(36)}`;
-    } catch {
-      return null;
-    }
   }
 
   private maybeRecover(name: string, player: VideoRTC): void {
@@ -494,7 +466,7 @@ export class AppComponent implements AfterViewInit, OnDestroy {
       return true;
     }
     const state = this.frameStates.get(streamName);
-    return !!state && state.count >= this.frozenSeconds;
+    return !!state && state.stalled >= this.frozenSeconds;
   }
 
   offlineLabel(streamName: string): string {

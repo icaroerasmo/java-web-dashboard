@@ -235,4 +235,59 @@ describe('VideoRTC', () => {
       expect(player.play).toHaveBeenCalled();
     });
   });
+
+  describe('reconexao apos oferta WebRTC rejeitada (Firefox)', () => {
+    it('limpa o peer connection fechado quando o go2rtc rejeita webrtc/offer', () => {
+      const orig = (window as any).RTCPeerConnection;
+      const close = jasmine.createSpy('close');
+      (window as any).RTCPeerConnection = class {
+        connectionState = 'closed';
+        addEventListener() {}
+        addTransceiver() {}
+        createOffer() { return Promise.resolve({ sdp: 'v=0' }); }
+        setLocalDescription() { return Promise.resolve(); }
+        close = close;
+      };
+      const player = createPlayer(document.createElement('video'), {
+        mode: 'webrtc,mse',
+        media: 'video',
+        wsState: WebSocket.OPEN,
+        pcState: WebSocket.CONNECTING,
+        ws: { close: jasmine.createSpy('wsClose') },
+        send: jasmine.createSpy('send'),
+        onmessage: {},
+        mseCodecs: 'avc1.640028'
+      });
+      try {
+        player.onwebrtc();
+        expect(player.pc).not.toBeNull();
+
+        player.onmessage['webrtc']({ type: 'error', value: 'webrtc/offer: streams: codecs not matched' });
+
+        expect(close).toHaveBeenCalled();
+        expect(player.pc).toBeNull();
+        expect(player.pcState).toBe(WebSocket.CLOSED);
+      } finally {
+        (window as any).RTCPeerConnection = orig;
+      }
+    });
+
+    it('restart reconecta o WebSocket quando o unico PC remanescente esta fechado', () => {
+      const pc: any = { connectionState: 'closed' };
+      const player = createPlayer(document.createElement('video'), {
+        pc,
+        ws: null,
+        wsState: WebSocket.CLOSED,
+        pcState: WebSocket.CLOSED,
+        onconnect: jasmine.createSpy('onconnect'),
+        play: jasmine.createSpy('play')
+      });
+
+      player.restart();
+
+      expect(player.pc).toBeNull();
+      expect(player.onconnect).toHaveBeenCalled();
+      expect(player.play).toHaveBeenCalled();
+    });
+  });
 });
