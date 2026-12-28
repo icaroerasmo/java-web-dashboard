@@ -11,6 +11,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 
 import static org.hamcrest.Matchers.containsString;
@@ -71,6 +72,31 @@ class RecordsControllerTest {
 
         mockMvc.perform(get("/api/records/{filename}/stream", FILENAME))
                 .andExpect(status().isBadGateway());
+    }
+
+    @Test
+    void devePropagarRangeNaoSatisfatorioSemCorpo() throws Exception {
+        when(recordsService.openRecordStream(FILENAME, "bytes=100-")).thenReturn(
+                new RecordsService.RecordStream(HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE, MEDIA_TYPE, -1,
+                        "bytes */100", "bytes", InputStream.nullInputStream()));
+
+        mockMvc.perform(get("/api/records/{filename}/stream", FILENAME)
+                        .header(HttpHeaders.RANGE, "bytes=100-"))
+                .andExpect(status().isRequestedRangeNotSatisfiable())
+                .andExpect(header().string(HttpHeaders.ACCEPT_RANGES, "bytes"))
+                .andExpect(header().string(HttpHeaders.CONTENT_RANGE, "bytes */100"))
+                .andExpect(content().string(""));
+    }
+
+    @Test
+    void devePropagarNotFoundQuandoArquivoNaoExiste() throws Exception {
+        when(recordsService.openRecordStream(FILENAME, null)).thenReturn(
+                new RecordsService.RecordStream(HttpStatus.NOT_FOUND, MEDIA_TYPE, -1, null, null,
+                        InputStream.nullInputStream()));
+
+        mockMvc.perform(get("/api/records/{filename}/stream", FILENAME))
+                .andExpect(status().isNotFound())
+                .andExpect(content().string(""));
     }
 
     @Test
