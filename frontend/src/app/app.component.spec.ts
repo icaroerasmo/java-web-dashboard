@@ -268,4 +268,50 @@ describe('AppComponent', () => {
     expect(component.expanded).not.toBeNull();
     expect(overlay.parentElement).toBe(host);
   });
+
+  describe('deteccao de stream congelada', () => {
+    it('nao marca cena parada como offline quando o relogio do video avanca (Firefox/Chrome)', () => {
+      const component = createComponent();
+      const player: any = {
+        video: { videoWidth: 1920, readyState: 3, paused: false, currentTime: 0 }
+      };
+
+      for (let i = 1; i <= 5; i++) {
+        player.video.currentTime = i;
+        component.checkPlayerFrozen('cam1', player);
+      }
+
+      expect(component.isOffline('cam1')).toBeFalse();
+      expect(component.frameStates.get('cam1').stalled).toBe(0);
+    });
+
+    it('marca offline quando o relogio do video para por frozenSeconds e limpa ao voltar', () => {
+      const component = createComponent();
+      const player: any = {
+        video: { videoWidth: 1920, readyState: 3, paused: false, currentTime: 10 }
+      };
+
+      for (let i = 0; i < 2; i++) component.checkPlayerFrozen('cam1', player);
+      expect(component.isOffline('cam1')).toBeFalse();
+
+      for (let i = 0; i < 3; i++) component.checkPlayerFrozen('cam1', player);
+      expect(component.isOffline('cam1')).toBeTrue();
+
+      player.video.currentTime = 11;
+      component.checkPlayerFrozen('cam1', player);
+      expect(component.isOffline('cam1')).toBeFalse();
+    });
+
+    it('nao marca offline quando o usuario pausou o player', () => {
+      const component = createComponent();
+      const player: any = {
+        video: { videoWidth: 1920, readyState: 3, paused: true, currentTime: 10 }
+      };
+
+      for (let i = 0; i < 5; i++) component.checkPlayerFrozen('cam1', player);
+
+      expect(component.isOffline('cam1')).toBeFalse();
+      expect(component.frameStates.has('cam1')).toBeFalse();
+    });
+  });
 });

@@ -223,6 +223,12 @@ export class VideoRTC extends HTMLElement {
      * Reconnect to the source (if disconnected) and resume playback.
      */
     restart() {
+        // Um PC fechado (ex.: oferta WebRTC rejeitada pelo go2rtc por incompatibilidade
+        // de codec no Firefox) nao deve bloquear a reconexao do WebSocket.
+        if (this.pc && this.pc.connectionState === 'closed') {
+            this.pc = null;
+            this.pcState = WebSocket.CLOSED;
+        }
         if (!this.ws && !this.pc) this.onconnect();
         this.play();
     }
@@ -464,6 +470,11 @@ export class VideoRTC extends HTMLElement {
         this.wsState = WebSocket.CONNECTING;
         this.ws = null;
 
+        if (this.pc && this.pc.connectionState === 'closed') {
+            this.pc = null;
+            this.pcState = WebSocket.CLOSED;
+        }
+
         // reconnect no more than once every X seconds
         const delay = Math.max(this.RECONNECT_TIMEOUT - (Date.now() - this.connectTS), 0);
 
@@ -581,10 +592,11 @@ export class VideoRTC extends HTMLElement {
             } else if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
                 pc.close(); // stop next events
 
-                this.pcState = WebSocket.CLOSED;
-                this.pc = null;
-
-                this.onconnect();
+                if (this.pc === pc) {
+                    this.pcState = WebSocket.CLOSED;
+                    this.pc = null;
+                    this.onconnect();
+                }
             }
         });
 
@@ -605,6 +617,13 @@ export class VideoRTC extends HTMLElement {
                 case 'error':
                     if (!msg.value.includes('webrtc/offer')) return;
                     pc.close();
+                    // O go2rtc rejeita a oferta quando o navegador nao oferece os codecs
+                    // do stream (ex.: Firefox Linux sem H.264 WebRTC). Sem limpar `this.pc`,
+                    // o objeto fechado impediria qualquer reconexao posterior.
+                    if (this.pc === pc) {
+                        this.pcState = WebSocket.CLOSED;
+                        this.pc = null;
+                    }
             }
         };
 
